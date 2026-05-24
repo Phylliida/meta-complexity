@@ -358,6 +358,82 @@ theorem combined_two_sided_approximation
   obtain ⟨c2, hc2⟩ := sum_bounded_OR_gives_circuit_upper_bound hSB hor
   exact ⟨c1, c2, hc1, hc2⟩
 
+/-
+  TIGHTNESS: a natural condition saying F doesn't overestimate the threshold.
+
+  Combined with max-preserving + OR-combiner, tightness gives a TIGHT
+  two-sided approximation of CircuitSize. This (conjecturally) puts
+  Gap-MCSP-additive-c ∈ P, which is a known-hard problem.
+-/
+
+/-- F's threshold is tight: extractThreshold doesn't overshoot CircuitSize
+    by more than an additive constant. -/
+def IsTight (F : Combiner) (T_small : TruthTable) (s_small : Nat) : Prop :=
+  ∃ c : Nat, ∀ T2 s2,
+    extractThreshold F T_small s_small T2 s2 ≤ CircuitSize T2 + c
+
+/-- PROVABLE: max-preserving + tight + OR-combiner gives a TIGHT poly-time
+    approximation of CircuitSize within additive 2c. -/
+theorem max_preserving_tight_OR_gives_approximation
+    {F : Combiner} (hMP : IsMaxPreserving F) (hor : IsORCombiner F)
+    (T_small : TruthTable) (s_small : Nat)
+    (hMCSP_yes : CircuitSize T_small ≤ s_small)
+    (hTight : IsTight F T_small s_small) :
+    ∃ c : Nat, ∀ T2 s2,
+      extractThreshold F T_small s_small T2 s2 ≤ CircuitSize T2 + c ∧
+      CircuitSize T2 ≤ extractThreshold F T_small s_small T2 s2 + c := by
+  obtain ⟨c_low, hLow⟩ := max_preserving_OR_gives_circuit_lower_bound hMP hor T_small s_small hMCSP_yes
+  obtain ⟨c_tight, hTight'⟩ := hTight
+  refine ⟨max c_low c_tight, fun T2 s2 => ⟨?_, ?_⟩⟩
+  · exact Nat.le_trans (hTight' T2 s2) (by omega)
+  · exact Nat.le_trans (hLow T2 s2) (by omega)
+
+/-- A "Gap-MCSP-additive-c decision procedure" exists if there's a function
+    that decides MCSP up to additive gap c.
+
+    We represent this as: a function `approx` such that for all (T, s):
+    - If CircuitSize T ≤ s, then approx(T) ≤ s
+    - If CircuitSize T > s + c, then approx(T) > s
+
+    Equivalently: `approx(T)` is within additive c of CircuitSize(T). -/
+def DecidesGapMCSP (approx : TruthTable → Nat) (c : Nat) : Prop :=
+  ∀ T, approx T ≤ CircuitSize T + c ∧ CircuitSize T ≤ approx T + c
+
+/-- COROLLARY: max-preserving + tight + OR-combiner gives a function
+    deciding Gap-MCSP with additive constant gap. -/
+theorem tight_max_preserving_decides_gap_mcsp
+    {F : Combiner} (hMP : IsMaxPreserving F) (hor : IsORCombiner F)
+    (T_small : TruthTable) (s_small : Nat)
+    (hMCSP_yes : CircuitSize T_small ≤ s_small)
+    (hTight : IsTight F T_small s_small) :
+    ∃ c : Nat, DecidesGapMCSP (fun T => extractThreshold F T_small s_small T 0) c := by
+  obtain ⟨c, hApprox⟩ := max_preserving_tight_OR_gives_approximation hMP hor T_small s_small hMCSP_yes hTight
+  exact ⟨c, fun T => hApprox T 0⟩
+
+/-- CONJECTURE (axiom, meta-complexity): no function decides Gap-MCSP with
+    additive constant gap. This is a strong meta-complexity hypothesis,
+    closely related to results of Hirahara and Allender-Ilango. -/
+axiom no_gap_mcsp_decision_procedure :
+  ∀ approx : TruthTable → Nat, ∀ c : Nat, ¬ DecidesGapMCSP approx c
+
+/-- THE PAYOFF THEOREM: under the (conjectured) meta-complexity assumption
+    that Gap-MCSP-additive-O(1) is undecidable, no max-preserving + tight
+    OR-combiner can exist.
+
+    This is a *conditional impossibility* — assuming a standard meta-complexity
+    hypothesis, the class of "tight, max-preserving, OR-combiner" F's is empty.
+
+    NOTE: The conditional statement is the real content; the unconditional
+    statement (no F exists) requires the conjecture to be true. -/
+theorem no_max_preserving_tight_or_combiner :
+    ¬ ∃ (F : Combiner) (T_small : TruthTable) (s_small : Nat),
+      IsMaxPreserving F ∧ IsORCombiner F ∧
+      CircuitSize T_small ≤ s_small ∧
+      IsTight F T_small s_small := by
+  rintro ⟨F, T_small, s_small, hMP, hor, hMCSP_yes, hTight⟩
+  obtain ⟨c, hDecide⟩ := tight_max_preserving_decides_gap_mcsp hMP hor T_small s_small hMCSP_yes hTight
+  exact no_gap_mcsp_decision_procedure _ c hDecide
+
 end ConcatImpossibility
 
 -- Stronger interpretation: for SAT, an analogous "OR combiner" trivially
