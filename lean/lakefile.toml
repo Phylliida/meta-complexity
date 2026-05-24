@@ -1,0 +1,5 @@
+name = "Barriers"
+defaultTargets = ["Barriers"]
+
+[[lean_lib]]
+name = "Barriers"
