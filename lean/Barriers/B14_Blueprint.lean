@@ -30,8 +30,7 @@ example := @Barriers.B14.no_concat_or_combiner
 -- Generalization: no threshold-independent + max-preserving OR combiner
 example := @Barriers.B14.no_threshold_independent_max_preserving_or_combiner
 
--- Corollary: no_concat is subsumed by the generalization
-example := @Barriers.B14.no_concat_or_combiner_via_generalization
+-- (Removed: no_concat_or_combiner_via_generalization — used unsound axiom)
 
 /-
   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

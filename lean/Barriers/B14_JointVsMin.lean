@@ -243,10 +243,9 @@ theorem concat_ge_right_aux (T1 T2 : TruthTable) (h : T1.arity = T2.arity) :
     have hsub : encodeBits T1.arity x + 2^T1.arity - 2^T1.arity = encodeBits T1.arity x := by omega
     rw [hsub, h]
 
-/-- concat_ge_right: lower bound on concat via T2. Now provable IF T1.arity = T2.arity.
-    The general axiom version is kept for compatibility with theorems that don't
-    establish arity matching, but it's now SUPERSEDED by concat_ge_right_aux. -/
-axiom concat_ge_right : ∀ T1 T2, CircuitSize T2 ≤ CircuitSize (concat T1 T2)
+-- Note: the unconstrained `concat_ge_right` is FALSE in our concrete framework
+-- when T1.arity ≠ T2.arity (concat truncates T2 to arity T1.arity, losing info).
+-- The provable theorem is concat_ge_right_aux, requiring arity matching.
 
 /-- (concat T T).toBoolFn equals T.toBoolFn — both halves are T. -/
 theorem concat_self_toBoolFn (T : TruthTable) :
@@ -467,25 +466,9 @@ theorem no_threshold_independent_max_preserving_or_combiner :
   -- Combining: g 5 0 + c + 1 ≤ CircuitSize (F output).1 + c ≤ g 5 0 + c.
   omega
 
-/-- COROLLARY: no_concat_or_combiner follows from the generalization.
-
-    Every IsConcatStyle F is automatically max-preserving (by concat_ge_right)
-    and has input-independent threshold (by definition). -/
-theorem no_concat_or_combiner_via_generalization :
-    ¬ ∃ (F : Combiner) (g : Nat → Nat → Nat),
-      IsConcatStyle F g ∧ IsORCombiner F := by
-  rintro ⟨F, g, hconcat, hor⟩
-  apply no_threshold_independent_max_preserving_or_combiner
-  refine ⟨F, ?_, ?_, hor⟩
-  · -- Input-independent threshold
-    refine ⟨g, ?_⟩
-    intro T1 T2 s1 s2
-    rw [hconcat T1 T2 s1 s2]
-  · -- Max-preserving (with c = 0)
-    refine ⟨0, ?_⟩
-    intro T1 T2 s1 s2
-    rw [hconcat T1 T2 s1 s2]
-    simpa using concat_ge_right T1 T2
+-- The corollary `no_concat_or_combiner_via_generalization` previously used the
+-- unsound `concat_ge_right` axiom. Removed; `no_concat_or_combiner` is proven
+-- independently above using only sound axioms.
 
 /-
   ADAPTIVE-THRESHOLD CASE: sum-boundedness gives a lower-bound primitive.
