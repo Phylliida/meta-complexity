@@ -93,6 +93,16 @@ theorem sat_mcsp_or_tt_asymmetry :
   Setup: CircuitSize is axiomatized; concatenation bounds and existence
   of truth tables with various complexities are axioms; from these we
   derive impossibility for concatenation-style F.
+
+  SOUNDNESS WITNESS: see B14_CircuitModel.lean for a concrete Boolean
+  circuit model where:
+  - concat_ge_left/right corresponds to `restrict_preserves_size`
+    (restriction doesn't increase circuit size)
+  - exists_truth_table_of_complexity corresponds to
+    `exists_circuit_and_function_of_size` (circuits of any size ≥ 1 exist)
+
+  The abstract axioms here are *interpretable* in that concrete model,
+  showing they're not vacuous.
 -/
 
 section ConcatImpossibility
