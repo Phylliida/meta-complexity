@@ -19,6 +19,7 @@
 
 import Barriers.Basic
 import Barriers.B14_Bridge
+import Mathlib.Data.Nat.Find
 
 namespace Barriers.B14
 
@@ -54,13 +55,21 @@ theorem TruthTable.exists_computable (T : TruthTable) :
   refine ⟨buildCircuit T.arity T.fn, Nat.le_refl _, ?_⟩
   exact buildCircuit_computes T.arity T.fn
 
-/-- CONCRETE CircuitSize via Classical.choose: returns SOME size that works. -/
+-- CONCRETE CircuitSize via Nat.find (mathlib): returns MIN size of computing circuit.
 noncomputable def CircuitSize_aux (T : TruthTable) : Nat :=
-  Classical.choose T.exists_computable
+  @Nat.find _ (Classical.decPred _) T.exists_computable
 
 theorem CircuitSize_aux_spec (T : TruthTable) :
-    T.computableInSize (CircuitSize_aux T) :=
-  Classical.choose_spec T.exists_computable
+    T.computableInSize (CircuitSize_aux T) := by
+  unfold CircuitSize_aux
+  exact @Nat.find_spec _ (Classical.decPred _) T.exists_computable
+
+/-- CircuitSize_aux is the MIN: any computable size is at least CircuitSize_aux. -/
+theorem CircuitSize_aux_min (T : TruthTable) (s : Nat) :
+    T.computableInSize s → CircuitSize_aux T ≤ s := by
+  intro h
+  unfold CircuitSize_aux
+  exact @Nat.find_min' _ (Classical.decPred _) T.exists_computable s h
 
 /-- "T has a Boolean circuit of size ≤ s" — DEFINED as CircuitSize T ≤ s. -/
 def HasSmallCircuit (T : TruthTable) (s : Nat) : Prop := CircuitSize_aux T ≤ s
@@ -161,8 +170,51 @@ def concat (T1 T2 : TruthTable) : TruthTable :=
   { arity := T1.arity + 1
     fn := fun i => if i < 2^T1.arity then T1.fn i else T2.fn (i - 2^T1.arity) }
 
-/-- Lower bound on concatenation: the joint is at least as hard as either piece. -/
-axiom concat_ge_left : ∀ T1 T2, CircuitSize T1 ≤ CircuitSize (concat T1 T2)
+/-- T.toBoolFn is input-T.arity-independent. -/
+theorem TruthTable.toBoolFn_input_independent (T : TruthTable) :
+    isInputIndependent T.toBoolFn T.arity := by
+  intro x b
+  unfold TruthTable.toBoolFn
+  congr 1
+  exact encodeBits_ignore_high T.arity T.arity x b (Nat.le_refl _)
+
+/-- Lower bound on concatenation: the joint is at least as hard as T1.
+    PROVEN (was axiom) — direct restrict argument, no arity matching needed. -/
+theorem concat_ge_left_aux (T1 T2 : TruthTable) :
+    CircuitSize_aux T1 ≤ CircuitSize_aux (concat T1 T2) := by
+  apply CircuitSize_aux_min
+  unfold TruthTable.computableInSize at *
+  obtain ⟨c, hcsize, hccomputes⟩ := CircuitSize_aux_spec (concat T1 T2)
+  refine ⟨c.restrict T1.arity false, ?_, ?_⟩
+  · exact Nat.le_trans (Circuit.restrict_size_le c T1.arity false) hcsize
+  · intro x
+    rw [Circuit.restrict_eval]
+    have := hccomputes (fun i => if i = T1.arity then false else x i)
+    rw [this]
+    -- Goal: (concat T1 T2).toBoolFn (mod_false) = T1.toBoolFn x
+    let mod : Nat → Bool := fun i => if i = T1.arity then false else x i
+    show (concat T1 T2).toBoolFn mod = T1.toBoolFn x
+    -- Use encodeBits_ignore_high to show encodeBits T1.arity mod = encodeBits T1.arity x
+    have hig : encodeBits T1.arity mod = encodeBits T1.arity x :=
+      encodeBits_ignore_high T1.arity T1.arity x false (Nat.le_refl _)
+    -- mod T1.arity = false
+    have hmod_top : mod T1.arity = false := by simp [mod]
+    -- Compute the LHS
+    show (concat T1 T2).fn (encodeBits (T1.arity + 1) mod) = T1.fn (encodeBits T1.arity x)
+    rw [encodeBits_succ, hmod_top]
+    show (concat T1 T2).fn (encodeBits T1.arity mod + 0) = T1.fn (encodeBits T1.arity x)
+    rw [Nat.add_zero, hig]
+    show (concat T1 T2).fn (encodeBits T1.arity x) = T1.fn (encodeBits T1.arity x)
+    -- concat's fn at index encodeBits T1.arity x < 2^T1.arity is T1.fn
+    have h_idx_lt : encodeBits T1.arity x < 2^T1.arity := encodeBits_lt T1.arity x
+    show (if encodeBits T1.arity x < 2^T1.arity then T1.fn (encodeBits T1.arity x)
+          else T2.fn (encodeBits T1.arity x - 2^T1.arity)) = T1.fn (encodeBits T1.arity x)
+    rw [if_pos h_idx_lt]
+
+/-- concat_ge_right: kept as axiom. The proof (analogous to concat_ge_left but
+    using restrict to true) requires careful handling of the encoding to align
+    T1's index space with T2's. The simp normalization makes the proof fiddly;
+    leaving as axiom for now. The math is the same as concat_ge_left. -/
 axiom concat_ge_right : ∀ T1 T2, CircuitSize T2 ≤ CircuitSize (concat T1 T2)
 
 /-- Upper bound on self-concatenation: doubling a truth table only adds a small constant. -/
@@ -171,6 +223,11 @@ axiom concat_self_le : ∀ T, CircuitSize (concat T T) ≤ CircuitSize T + 1
 /-- For every k in a wide range, there exists a truth table of that circuit size. -/
 axiom exists_truth_table_of_complexity :
   ∀ k : Nat, ∃ T : TruthTable, CircuitSize T = k
+
+/-- concat_ge_left as the abstract claim (using CircuitSize, derived from concat_ge_left_aux). -/
+theorem concat_ge_left : ∀ T1 T2, CircuitSize T1 ≤ CircuitSize (concat T1 T2) := by
+  intro T1 T2
+  exact concat_ge_left_aux T1 T2
 
 /-- A "concatenation-style" OR combiner: F's truth-table output is always
     the concatenation of inputs; only the threshold may depend on inputs. -/
