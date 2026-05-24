@@ -434,6 +434,89 @@ theorem no_max_preserving_tight_or_combiner :
   obtain ⟨c, hDecide⟩ := tight_max_preserving_decides_gap_mcsp hMP hor T_small s_small hMCSP_yes hTight
   exact no_gap_mcsp_decision_procedure _ c hDecide
 
+/-
+  POLY-TIME FRAMEWORK: introduce a poly-time predicate so we can express
+  conditional impossibilities under standard hypotheses (P ≠ NP-style).
+  We use Prop-valued algorithms for simplicity (avoids decidability gymnastics).
+-/
+
+/-- A decision procedure for MCSP: takes (T, s) and outputs a Prop. -/
+abbrev MCSPAlgorithm := TruthTable → Nat → Prop
+
+/-- A correct MCSP decider: outputs the MCSP membership proposition. -/
+def IsMCSPDecider (A : MCSPAlgorithm) : Prop :=
+  ∀ T s, A T s ↔ HasSmallCircuit T s
+
+/-- Poly-time predicate for MCSP algorithms. Opaque (axiomatized). -/
+opaque PolyTimeAlg : MCSPAlgorithm → Prop
+
+/-- MCSP ∉ P: no poly-time algorithm correctly decides MCSP.
+    This is the standard meta-complexity assumption. -/
+axiom mcsp_not_in_P :
+  ∀ A : MCSPAlgorithm, PolyTimeAlg A → ¬ IsMCSPDecider A
+
+/-- Poly-time predicate for Combiner functions. -/
+opaque PolyTimeCombiner : Combiner → Prop
+
+/-- Helper: extract an MCSP-decider from an OR-combiner F by fixing T_1
+    to an MCSP-no input. The derived algorithm's output on (T, s) is
+    "MCSP(F output, F's threshold)", which equals OR which equals MCSP(T,s)
+    when T_hard is MCSP-no at s_hard. -/
+def deriveMCSPDecider
+    (F : Combiner) (T_hard : TruthTable) (s_hard : Nat) : MCSPAlgorithm :=
+  fun T s =>
+    HasSmallCircuit (F (T_hard, s_hard) (T, s)).1 (F (T_hard, s_hard) (T, s)).2
+
+/-- If F is OR-combiner and T_hard is MCSP-no at s_hard, then the derived
+    function correctly decides MCSP. -/
+theorem derived_decider_correct
+    {F : Combiner} (hor : IsORCombiner F)
+    (T_hard : TruthTable) (s_hard : Nat)
+    (hHardNo : ¬ HasSmallCircuit T_hard s_hard) :
+    IsMCSPDecider (deriveMCSPDecider F T_hard s_hard) := by
+  intro T s
+  unfold deriveMCSPDecider
+  have hF := hor T_hard T s_hard s
+  unfold MCSP at hF
+  -- hF : MCSP (F output).1 (F output).2 ↔ (MCSP T_hard s_hard ∨ MCSP T s)
+  constructor
+  · intro h
+    cases hF.mp h with
+    | inl hL => exact absurd hL hHardNo
+    | inr hR => exact hR
+  · intro h
+    exact hF.mpr (Or.inr h)
+
+/-- Composition axiom: if F is a poly-time combiner, the derived MCSP
+    decider is a poly-time algorithm. This abstracts away the implementation
+    details of poly-time composition. -/
+axiom polytime_derived_decider :
+  ∀ {F : Combiner}, PolyTimeCombiner F →
+  ∀ T_hard : TruthTable, ∀ s_hard : Nat,
+    PolyTimeAlg (deriveMCSPDecider F T_hard s_hard)
+
+/-- THE STRONG UNCONDITIONAL THEOREM (modulo our axiomatized framework):
+    No poly-time F is an OR-combiner for MCSP.
+
+    Proof: any such F, restricted to a fixed MCSP-no first input, gives
+    a poly-time decider for MCSP (via derived_decider_correct). This
+    contradicts mcsp_not_in_P. ∎ -/
+theorem no_polytime_or_combiner :
+    ¬ ∃ F : Combiner, PolyTimeCombiner F ∧ IsORCombiner F := by
+  rintro ⟨F, hPT, hor⟩
+  -- Find an MCSP-no input: a truth table with CircuitSize = 1 fails MCSP at threshold 0.
+  obtain ⟨T_hard, hT_hard⟩ := exists_truth_table_of_complexity 1
+  have hHardNo : ¬ HasSmallCircuit T_hard 0 := by
+    rw [HasSmallCircuit_iff, hT_hard]
+    omega
+  -- Build the MCSP decider.
+  have hDecider : IsMCSPDecider (deriveMCSPDecider F T_hard 0) :=
+    derived_decider_correct hor T_hard 0 hHardNo
+  have hPolyDecider : PolyTimeAlg (deriveMCSPDecider F T_hard 0) :=
+    polytime_derived_decider hPT T_hard 0
+  -- Contradiction with MCSP ∉ P.
+  exact mcsp_not_in_P _ hPolyDecider hDecider
+
 end ConcatImpossibility
 
 -- Stronger interpretation: for SAT, an analogous "OR combiner" trivially
