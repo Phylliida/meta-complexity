@@ -56,6 +56,33 @@ theorem joint_vs_min_barrier :
     ¬ ∃ F : Combiner, PolyTime F ∧ IsORCombiner F :=
   joint_vs_min_conjecture
 
+-- For contrast: SAT *does* have an OR combiner.
+-- We axiomatize this fact (follows from selector-variable construction).
+
+/-- SAT membership predicate (opaque; just a stand-in). -/
+opaque SAT_holds : List Bool → Prop
+
+/-- An OR combiner for SAT analogous to ours for MCSP. -/
+abbrev SATCombiner := List Bool → List Bool → List Bool
+
+opaque PolyTimeSAT : SATCombiner → Prop
+
+def IsSATORCombiner (F : SATCombiner) : Prop :=
+  ∀ φ ψ : List Bool, SAT_holds (F φ ψ) ↔ (SAT_holds φ ∨ SAT_holds ψ)
+
+/-- SAT has a poly-time OR combiner (selector variables construction). -/
+axiom sat_has_or_combiner :
+  ∃ F : SATCombiner, PolyTimeSAT F ∧ IsSATORCombiner F
+
+/-- The structural asymmetry: SAT is OR-tt-closed; MCSP (conjecturally) is not.
+
+    This is the substantive content of the joint-vs-min observation: a real
+    structural difference between SAT and MCSP under reductions. -/
+theorem sat_mcsp_or_tt_asymmetry :
+    (∃ F : SATCombiner, PolyTimeSAT F ∧ IsSATORCombiner F)
+    ∧ ¬ (∃ F : Combiner, PolyTime F ∧ IsORCombiner F) :=
+  ⟨sat_has_or_combiner, joint_vs_min_conjecture⟩
+
 -- Stronger interpretation: for SAT, an analogous "OR combiner" trivially
 -- exists (just OR the formulas with selector variables). The fact that
 -- MCSP plausibly lacks such a combiner is a structural difference
