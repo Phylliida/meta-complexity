@@ -377,20 +377,51 @@ theorem exists_simple_TT_at_arity (n : Nat) :
   · simp [Circuit.size]
   · intro x; rfl
 
-/-- AXIOM (counting / fundamental complexity): for any k, there's a TT with
-    CircuitSize ≥ k. (At some arity large enough — explicitly carried.)
+/-- parityFn agrees on functions that agree on first n inputs. -/
+theorem parityFn_eq_of_agree (n : Nat) (f g : Nat → Bool)
+    (h : ∀ j < n, f j = g j) : parityFn n f = parityFn n g := by
+  induction n with
+  | zero => simp [parityFn]
+  | succ k ih =>
+    simp [parityFn]
+    rw [h k (Nat.lt_succ_self k)]
+    rw [ih (fun j hj => h j (Nat.lt_succ_of_lt hj))]
 
-    NOTE: The PARITY-based proof is laid out in B14_Parity:
-    - parityFn_circuit_size: ∀ c computing parityFn n, c.size ≥ n
-    - parityFn_computableInSize_ge: computableInSize (parityFn n) s → n ≤ s
+/-- AXIOM: bit-encoding correctness. The bits of `encodeBits n x` agree
+    with `x` on indices below `n`. This is a fundamental fact about
+    standard binary encoding; provable by `Nat.testBit` lemmas but the
+    proof requires careful mathlib interaction.
 
-    Completing this axiom into a theorem requires defining a TruthTable T
-    such that T.toBoolFn = parityFn n. This requires showing
-    (encodeBits n x).testBit j = x j for j < n — a Nat-bit lemma whose
-    proof requires careful interaction with mathlib's Nat.testBit_*
-    machinery. Left as future work; the parity infrastructure is in place. -/
-axiom exists_high_complexity_TT :
-  ∀ k : Nat, ∃ (n : Nat) (T : TruthTable), T.arity = n ∧ CircuitSize T ≥ k
+    With this, parityTT (a TT computing parityFn n) can be constructed
+    and exists_high_complexity_TT proved as a theorem. -/
+axiom testBit_encodeBits (n : Nat) (x : Nat → Bool) (j : Nat) (hj : j < n) :
+    (encodeBits n x).testBit j = x j
+
+/-- The parity truth table at arity n: uses Nat.testBit to extract bits. -/
+def parityTT (n : Nat) : TruthTable :=
+  { arity := n
+    fn := fun i => parityFn n (fun j => i.testBit j) }
+
+/-- parityTT.toBoolFn = parityFn n. PROVEN using testBit_encodeBits. -/
+theorem parityTT_toBoolFn (n : Nat) :
+    (parityTT n).toBoolFn = parityFn n := by
+  funext x
+  show parityFn n (fun j => (encodeBits n x).testBit j) = parityFn n x
+  apply parityFn_eq_of_agree
+  intro j hj
+  exact testBit_encodeBits n x j hj
+
+/-- THEOREM (was axiom): for any k, ∃ TT with CircuitSize ≥ k.
+    Witness: parityTT k. Any circuit computing it has size ≥ k by
+    parityFn_circuit_size. -/
+theorem exists_high_complexity_TT (k : Nat) :
+    ∃ (n : Nat) (T : TruthTable), T.arity = n ∧ CircuitSize T ≥ k := by
+  refine ⟨k, parityTT k, rfl, ?_⟩
+  show k ≤ CircuitSize_aux (parityTT k)
+  have hspec := CircuitSize_aux_spec (parityTT k)
+  unfold TruthTable.computableInSize at hspec
+  rw [parityTT_toBoolFn] at hspec
+  exact parityFn_computableInSize_ge k _ hspec
 
 /-- Now: for every k, exists a TT with at LEAST that complexity.
     Replaces the previous strict-equality version, which was over-strong. -/
