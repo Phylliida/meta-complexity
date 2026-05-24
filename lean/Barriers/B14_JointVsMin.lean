@@ -211,10 +211,41 @@ theorem concat_ge_left_aux (T1 T2 : TruthTable) :
           else T2.fn (encodeBits T1.arity x - 2^T1.arity)) = T1.fn (encodeBits T1.arity x)
     rw [if_pos h_idx_lt]
 
-/-- concat_ge_right: kept as axiom. The proof (analogous to concat_ge_left but
-    using restrict to true) requires careful handling of the encoding to align
-    T1's index space with T2's. The simp normalization makes the proof fiddly;
-    leaving as axiom for now. The math is the same as concat_ge_left. -/
+/-- concat_ge_right_aux: lower bound on concat via T2.
+    Requires T1.arity = T2.arity. -/
+theorem concat_ge_right_aux (T1 T2 : TruthTable) (h : T1.arity = T2.arity) :
+    CircuitSize_aux T2 ≤ CircuitSize_aux (concat T1 T2) := by
+  apply CircuitSize_aux_min
+  unfold TruthTable.computableInSize at *
+  obtain ⟨c, hcsize, hccomputes⟩ := CircuitSize_aux_spec (concat T1 T2)
+  refine ⟨c.restrict T1.arity true, ?_, ?_⟩
+  · exact Nat.le_trans (Circuit.restrict_size_le c T1.arity true) hcsize
+  · intro x
+    rw [Circuit.restrict_eval]
+    have := hccomputes (fun i => if i = T1.arity then true else x i)
+    rw [this]
+    let mod : Nat → Bool := fun i => if i = T1.arity then true else x i
+    show (concat T1 T2).toBoolFn mod = T2.toBoolFn x
+    have hig : encodeBits T1.arity mod = encodeBits T1.arity x :=
+      encodeBits_ignore_high T1.arity T1.arity x true (Nat.le_refl _)
+    have hmod_top : mod T1.arity = true := by simp [mod]
+    show (concat T1 T2).fn (encodeBits (T1.arity + 1) mod) = T2.fn (encodeBits T2.arity x)
+    rw [encodeBits_succ, hmod_top]
+    show (concat T1 T2).fn (encodeBits T1.arity mod + 2^T1.arity) = T2.fn (encodeBits T2.arity x)
+    rw [hig]
+    -- concat's fn at index encodeBits T1.arity x + 2^T1.arity ≥ 2^T1.arity is T2.fn (... - 2^T1.arity)
+    have h_idx_ge : ¬ (encodeBits T1.arity x + 2^T1.arity < 2^T1.arity) := by
+      have := encodeBits_lt T1.arity x; omega
+    show (if encodeBits T1.arity x + 2^T1.arity < 2^T1.arity
+          then T1.fn (encodeBits T1.arity x + 2^T1.arity)
+          else T2.fn (encodeBits T1.arity x + 2^T1.arity - 2^T1.arity)) = T2.fn (encodeBits T2.arity x)
+    rw [if_neg h_idx_ge]
+    have hsub : encodeBits T1.arity x + 2^T1.arity - 2^T1.arity = encodeBits T1.arity x := by omega
+    rw [hsub, h]
+
+/-- concat_ge_right: lower bound on concat via T2. Now provable IF T1.arity = T2.arity.
+    The general axiom version is kept for compatibility with theorems that don't
+    establish arity matching, but it's now SUPERSEDED by concat_ge_right_aux. -/
 axiom concat_ge_right : ∀ T1 T2, CircuitSize T2 ≤ CircuitSize (concat T1 T2)
 
 /-- Upper bound on self-concatenation: doubling a truth table only adds a small constant. -/
