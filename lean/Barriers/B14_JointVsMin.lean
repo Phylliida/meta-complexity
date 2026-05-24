@@ -299,16 +299,22 @@ theorem concat_self_le : ∀ T, CircuitSize (concat T T) ≤ CircuitSize T + 1 :
   rw [concat_self_size_eq T]
   omega
 
-/-- For every k, there exists a truth table of that circuit size (at some arity).
-    A weaker version that doesn't specify arity. -/
-axiom exists_truth_table_of_complexity :
-  ∀ k : Nat, ∃ T : TruthTable, CircuitSize T = k
-
-/-- STRONGER: for every (k, n), there's a truth table at arity n with that circuit size.
+/-- For every (k, n), there's a truth table at arity n with that circuit size.
     This is an idealization — it's not always true (max CircuitSize at arity n is
-    bounded), but useful as an abstract assumption. -/
+    bounded), but useful as an abstract assumption.
+
+    This is the ONLY existence axiom needed; the unconstrained-arity version
+    follows as a derived theorem. -/
 axiom exists_truth_table_at_arity :
   ∀ (k n : Nat), ∃ T : TruthTable, T.arity = n ∧ CircuitSize T = k
+
+/-- DERIVED THEOREM (was axiom): for every k, there's a truth table with that
+    circuit size at SOME arity. Follows from exists_truth_table_at_arity. -/
+theorem exists_truth_table_of_complexity :
+  ∀ k : Nat, ∃ T : TruthTable, CircuitSize T = k := by
+  intro k
+  obtain ⟨T, _, hsize⟩ := exists_truth_table_at_arity k 0
+  exact ⟨T, hsize⟩
 
 /-- concat_ge_left as the abstract claim (using CircuitSize, derived from concat_ge_left_aux). -/
 theorem concat_ge_left : ∀ T1 T2, CircuitSize T1 ≤ CircuitSize (concat T1 T2) := by
