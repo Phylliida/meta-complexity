@@ -487,9 +487,21 @@ theorem derived_decider_correct
   · intro h
     exact hF.mpr (Or.inr h)
 
-/-- Composition axiom: if F is a poly-time combiner, the derived MCSP
-    decider is a poly-time algorithm. This abstracts away the implementation
-    details of poly-time composition. -/
+/-- LOAD-BEARING AXIOM: if F is a poly-time combiner, the derived MCSP
+    decider is a poly-time algorithm.
+
+    HONEST CAVEAT: This axiom is essentially encoding the conjecture
+    itself. In a fully-formalized poly-time framework, this axiom would
+    follow IF the derived "decider" really only used poly-time operations.
+    But the derived decider evaluates `HasSmallCircuit (F output)`, which
+    is itself an MCSP query. Under `mcsp_not_in_P`, this query isn't
+    poly-time — making this axiom essentially equivalent to "MCSP is
+    OR-tt closed implies MCSP ∈ P," which is the conjecture in disguise.
+
+    The framework here is an abstract blueprint: it captures the
+    structural argument but the load-bearing reasoning lives in this
+    axiom. A genuine proof would need to derive this from more basic
+    axioms about poly-time TM composition. -/
 axiom polytime_derived_decider :
   ∀ {F : Combiner}, PolyTimeCombiner F →
   ∀ T_hard : TruthTable, ∀ s_hard : Nat,
