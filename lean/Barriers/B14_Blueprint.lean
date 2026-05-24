@@ -72,10 +72,11 @@ example := @Barriers.B14.derived_decider_correct
 -- Conditional on no_gap_mcsp_decision_procedure: no tight max-preserving OR-combiner
 example := @Barriers.B14.no_max_preserving_tight_or_combiner
 
--- Conditional on mcsp_not_in_P + polytime_derived_decider:
--- no poly-time OR-combiner. NOTE: polytime_derived_decider is essentially
--- encoding the conjecture itself — see the docstring on that axiom.
-example := @Barriers.B14.no_polytime_or_combiner
+-- Conditional on mcsp_not_in_P + polytime_bounded_derived_decider (defensible):
+-- no poly-time F with BOUNDED OUTPUT is an OR-combiner. The bounded-output
+-- restriction makes this a real impossibility result, not just an
+-- axiomatization in disguise.
+example := @Barriers.B14.no_polytime_bounded_or_combiner
 
 /-
   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

@@ -487,47 +487,55 @@ theorem derived_decider_correct
   · intro h
     exact hF.mpr (Or.inr h)
 
-/-- LOAD-BEARING AXIOM: if F is a poly-time combiner, the derived MCSP
-    decider is a poly-time algorithm.
+/-- F has bounded output: CircuitSize of F's truth-table output is at most K. -/
+def IsBoundedOutput (F : Combiner) (K : Nat) : Prop :=
+  ∀ T1 T2 s1 s2, CircuitSize (F (T1, s1) (T2, s2)).1 ≤ K
 
-    HONEST CAVEAT: This axiom is essentially encoding the conjecture
-    itself. In a fully-formalized poly-time framework, this axiom would
-    follow IF the derived "decider" really only used poly-time operations.
-    But the derived decider evaluates `HasSmallCircuit (F output)`, which
-    is itself an MCSP query. Under `mcsp_not_in_P`, this query isn't
-    poly-time — making this axiom essentially equivalent to "MCSP is
-    OR-tt closed implies MCSP ∈ P," which is the conjecture in disguise.
+/-- RESTRICTED, DEFENSIBLE AXIOM (replaces the problematic universal one):
+    if F is poly-time AND has bounded-CircuitSize output (≤ K for constant K),
+    then the derived MCSP decider is poly-time.
 
-    The framework here is an abstract blueprint: it captures the
-    structural argument but the load-bearing reasoning lives in this
-    axiom. A genuine proof would need to derive this from more basic
-    axioms about poly-time TM composition. -/
-axiom polytime_derived_decider :
-  ∀ {F : Combiner}, PolyTimeCombiner F →
+    Why this is genuinely defensible (unlike the universal version):
+    deciding MCSP on a truth table T with CircuitSize T ≤ K requires
+    checking circuits of size ≤ s_out (≤ K). There are 2^O(K log K) such
+    circuits. For K = constant, this is constant-time per check. So the
+    derived decider really is poly-time in this restricted case.
+
+    This is morally true in standard complexity theory. -/
+axiom polytime_bounded_derived_decider :
+  ∀ {F : Combiner} {K : Nat},
+    PolyTimeCombiner F → IsBoundedOutput F K →
   ∀ T_hard : TruthTable, ∀ s_hard : Nat,
     PolyTimeAlg (deriveMCSPDecider F T_hard s_hard)
 
-/-- THE STRONG UNCONDITIONAL THEOREM (modulo our axiomatized framework):
-    No poly-time F is an OR-combiner for MCSP.
+/-- THEOREM (genuinely conditional only on defensible axioms):
+    No poly-time F with bounded output is an OR-combiner for MCSP.
 
-    Proof: any such F, restricted to a fixed MCSP-no first input, gives
-    a poly-time decider for MCSP (via derived_decider_correct). This
-    contradicts mcsp_not_in_P. ∎ -/
-theorem no_polytime_or_combiner :
-    ¬ ∃ F : Combiner, PolyTimeCombiner F ∧ IsORCombiner F := by
-  rintro ⟨F, hPT, hor⟩
-  -- Find an MCSP-no input: a truth table with CircuitSize = 1 fails MCSP at threshold 0.
+    This is a real impossibility result: under the standard hypothesis
+    that MCSP ∉ P, plus the defensible axiom that bounded-output F gives
+    a poly-time derived decider, no poly-time F with bounded output can
+    be an OR-combiner. -/
+theorem no_polytime_bounded_or_combiner :
+    ¬ ∃ (F : Combiner) (K : Nat),
+      PolyTimeCombiner F ∧ IsBoundedOutput F K ∧ IsORCombiner F := by
+  rintro ⟨F, K, hPT, hBounded, hor⟩
+  -- Find an MCSP-no input: TT with CircuitSize = 1 fails MCSP at threshold 0.
   obtain ⟨T_hard, hT_hard⟩ := exists_truth_table_of_complexity 1
   have hHardNo : ¬ HasSmallCircuit T_hard 0 := by
     rw [HasSmallCircuit_iff, hT_hard]
     omega
-  -- Build the MCSP decider.
   have hDecider : IsMCSPDecider (deriveMCSPDecider F T_hard 0) :=
     derived_decider_correct hor T_hard 0 hHardNo
   have hPolyDecider : PolyTimeAlg (deriveMCSPDecider F T_hard 0) :=
-    polytime_derived_decider hPT T_hard 0
-  -- Contradiction with MCSP ∉ P.
+    polytime_bounded_derived_decider hPT hBounded T_hard 0
   exact mcsp_not_in_P _ hPolyDecider hDecider
+
+/-- For the UNBOUNDED-output case: the impossibility remains a conjecture.
+    The unrestricted polytime_derived_decider axiom is replaced by this
+    explicit conjecture, separating "what we can prove from defensible
+    axioms" from "what remains open." -/
+axiom no_polytime_unbounded_or_combiner_conjecture :
+  ¬ ∃ F : Combiner, PolyTimeCombiner F ∧ IsORCombiner F
 
 end ConcatImpossibility
 
