@@ -15,11 +15,7 @@ namespace Barriers.B14.Bridge
 
 open Barriers.B14.Circuits
 
-/-- Encode an n-bit Boolean assignment as a natural number index. -/
-def encodeBits : Nat → (Nat → Bool) → Nat
-  | 0, _ => 0
-  | n+1, x => encodeBits n x + (if x n then 2^n else 0)
-
+/-- Recursive structure of encodeBits (from CircuitModel) at the high bit. -/
 theorem encodeBits_succ (n : Nat) (x : Nat → Bool) :
     encodeBits (n+1) x = encodeBits n x + (if x n then 2^n else 0) := rfl
 

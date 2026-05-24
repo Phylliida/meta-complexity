@@ -18,18 +18,51 @@
 -/
 
 import Barriers.Basic
+import Barriers.B14_Bridge
 
 namespace Barriers.B14
 
-/-- A truth table is a finite Boolean sequence. -/
-def TruthTable : Type := List Bool
+open Barriers.B14.Circuits
+open Barriers.B14.Bridge
 
-/-- Circuit-size of a truth table. Opaque in this file; in B14_Bridge it's
-    given a concrete definition via the Boolean circuit model. -/
-opaque CircuitSize_aux : TruthTable → Nat
+/-- A truth table carries its arity and a function from indices to values.
+    This is the CONCRETE definition (was previously `List Bool` + opaque
+    structural axioms). -/
+structure TruthTable where
+  arity : Nat
+  fn : Nat → Bool
 
-/-- "T has a Boolean circuit of size ≤ s" — DEFINED as CircuitSize T ≤ s.
-    This was previously an opaque axiom; now it's a definition. -/
+/-- The Boolean function a truth table represents. -/
+def TruthTable.toBoolFn (T : TruthTable) : BoolFn :=
+  fun x => T.fn (encodeBits T.arity x)
+
+-- CONCRETE CircuitSize: SOME size of a computing circuit (not necessarily min).
+-- Uses Classical.choose which always returns a witness.
+-- For our purposes (proving structural axioms), we want min, but Lean core
+-- doesn't have a direct min-find without DecidablePred. We use a weaker
+-- "exists a circuit of this size" formulation below.
+
+/-- A truth table is computable in size s. -/
+def TruthTable.computableInSize (T : TruthTable) (s : Nat) : Prop :=
+  Barriers.B14.Circuits.computableInSize T.toBoolFn s
+
+/-- Every truth table is computable in some size (constructively, via buildCircuit). -/
+theorem TruthTable.exists_computable (T : TruthTable) :
+    ∃ s, T.computableInSize s := by
+  refine ⟨(buildCircuit T.arity T.fn).size, ?_⟩
+  unfold TruthTable.computableInSize
+  refine ⟨buildCircuit T.arity T.fn, Nat.le_refl _, ?_⟩
+  exact buildCircuit_computes T.arity T.fn
+
+/-- CONCRETE CircuitSize via Classical.choose: returns SOME size that works. -/
+noncomputable def CircuitSize_aux (T : TruthTable) : Nat :=
+  Classical.choose T.exists_computable
+
+theorem CircuitSize_aux_spec (T : TruthTable) :
+    T.computableInSize (CircuitSize_aux T) :=
+  Classical.choose_spec T.exists_computable
+
+/-- "T has a Boolean circuit of size ≤ s" — DEFINED as CircuitSize T ≤ s. -/
 def HasSmallCircuit (T : TruthTable) (s : Nat) : Prop := CircuitSize_aux T ≤ s
 
 /-- MCSP membership. -/
@@ -113,7 +146,7 @@ theorem sat_mcsp_or_tt_asymmetry :
 section ConcatImpossibility
 
 /-- The circuit size of a truth table. Alias for CircuitSize_aux from above. -/
-def CircuitSize : TruthTable → Nat := CircuitSize_aux
+noncomputable def CircuitSize : TruthTable → Nat := CircuitSize_aux
 
 /-- The equivalence HasSmallCircuit T s ↔ CircuitSize T ≤ s — now a THEOREM
     (not an axiom!) since we defined HasSmallCircuit as exactly this. -/

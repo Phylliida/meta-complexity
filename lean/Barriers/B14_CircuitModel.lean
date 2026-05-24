@@ -264,9 +264,13 @@ theorem concat_computability_ge_right
   axiomatize "exists a circuit for any truth table."
 -/
 
-/-- Build a circuit computing the function `fun x => T (encodeBitsNat n x)`,
-    where T : Nat → Bool is a table lookup and encodeBitsNat encodes the
-    first n bits of x. This is recursive on n. -/
+/-- Bit-encoding: sum the first n bits of an assignment as a binary number. -/
+def encodeBits : Nat → (Nat → Bool) → Nat
+  | 0, _ => 0
+  | n+1, x => encodeBits n x + (if x n then 2^n else 0)
+
+/-- Build a circuit computing the function `fun x => T (encodeBits n x)`,
+    where T : Nat → Bool is a table lookup. Recursive on n. -/
 def buildCircuit (n : Nat) (T : Nat → Bool) : Circuit :=
   match n with
   | 0 => .const (T 0)
@@ -274,40 +278,32 @@ def buildCircuit (n : Nat) (T : Nat → Bool) : Circuit :=
             (buildCircuit n T)              -- x n = false: use T as-is
             (buildCircuit n (fun i => T (i + 2^n)))  -- x n = true: shift T
 
-/-- Bit-encoding for a function: sum the first n bits of x as binary. -/
-def encodeBitsNat : Nat → (Nat → Bool) → Nat
-  | 0, _ => 0
-  | n+1, x => encodeBitsNat n x + (if x n then 2^n else 0)
-
-/-- buildCircuit n T correctly computes the function (fun x => T (encodeBitsNat n x)). -/
+/-- buildCircuit n T correctly computes the function (fun x => T (encodeBits n x)). -/
 theorem buildCircuit_computes : ∀ (n : Nat) (T : Nat → Bool),
-    (buildCircuit n T).computes (fun x => T (encodeBitsNat n x)) := by
+    (buildCircuit n T).computes (fun x => T (encodeBits n x)) := by
   intro n
   induction n with
   | zero =>
     intro T x
-    simp [buildCircuit, Circuit.eval, encodeBitsNat]
+    simp [buildCircuit, Circuit.eval, encodeBits]
   | succ k ih =>
     intro T x
-    show (buildCircuit (k+1) T).eval x = T (encodeBitsNat (k+1) x)
+    show (buildCircuit (k+1) T).eval x = T (encodeBits (k+1) x)
     simp [buildCircuit]
     rw [Circuit.mux_eval]
     show (if (Circuit.input k).eval x then
            (buildCircuit k (fun i => T (i + 2^k))).eval x
-         else (buildCircuit k T).eval x) = T (encodeBitsNat (k+1) x)
-    simp [Circuit.eval, encodeBitsNat]
+         else (buildCircuit k T).eval x) = T (encodeBits (k+1) x)
+    simp [Circuit.eval, encodeBits]
     by_cases h : x k
     · simp [h]
-      have := ih (fun i => T (i + 2^k)) x
-      -- this : (buildCircuit k (fun i => T (i + 2^k))).eval x = T (encodeBitsNat k x + 2^k)
-      exact this
+      exact ih (fun i => T (i + 2^k)) x
     · simp [h]
       exact ih T x
 
-/-- CONSEQUENCE: for every function `fun x => T (encodeBitsNat n x)`,
-    there exists a circuit computing it (no axiom needed). -/
+/-- CONSEQUENCE: for every table T at arity n, there's a computing circuit. -/
 theorem exists_circuit_for_table (n : Nat) (T : Nat → Bool) :
-    ∃ c : Circuit, c.computes (fun x => T (encodeBitsNat n x)) :=
+    ∃ c : Circuit, c.computes (fun x => T (encodeBits n x)) :=
   ⟨buildCircuit n T, buildCircuit_computes n T⟩
 
 end Barriers.B14.Circuits
