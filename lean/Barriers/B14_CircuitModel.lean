@@ -154,4 +154,29 @@ theorem original_has_size_ge_restricted (f : BoolFn) (s : Nat) (j : Nat) (b : Bo
   intro h hf
   exact h (restrict_preserves_size f s j b hf)
 
+/-- For every k ≥ 1, there exists a circuit of size exactly k. -/
+theorem Circuit.exists_of_size : ∀ k : Nat, 1 ≤ k → ∃ c : Circuit, c.size = k := by
+  intro k hk
+  induction k with
+  | zero => omega
+  | succ n ih =>
+    by_cases hn : 1 ≤ n
+    · obtain ⟨c, hc⟩ := ih hn
+      refine ⟨.not c, ?_⟩
+      simp [Circuit.size, hc]
+    · -- n = 0, so k = 1
+      have hn0 : n = 0 := by omega
+      refine ⟨.const true, ?_⟩
+      simp [Circuit.size]
+      omega
+
+/-- For every k ≥ 1, there exists *some* function f and a circuit of size k
+    computing it. (Existence of circuits of arbitrary size — concrete
+    content of "exists_truth_table_of_complexity" in B14.) -/
+theorem exists_circuit_and_function_of_size (k : Nat) (hk : 1 ≤ k) :
+    ∃ (c : Circuit) (f : BoolFn), c.size = k ∧ c.computes f := by
+  obtain ⟨c, hsize⟩ := Circuit.exists_of_size k hk
+  refine ⟨c, c.eval, hsize, ?_⟩
+  intro x; rfl
+
 end Barriers.B14.Circuits
