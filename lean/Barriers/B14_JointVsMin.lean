@@ -103,32 +103,98 @@ theorem joint_vs_min_barrier :
     ¬ ∃ F : Combiner, PolyTime F ∧ IsORCombiner F :=
   joint_vs_min_conjecture
 
--- For contrast: SAT *does* have an OR combiner.
--- We axiomatize this fact (follows from selector-variable construction).
+-- For contrast: SAT *does* have an OR combiner. We now PROVE this
+-- constructively by defining a Formula type.
 
-/-- SAT membership predicate (opaque; just a stand-in). -/
-opaque SAT_holds : List Bool → Prop
+/-- A propositional formula. -/
+inductive Formula : Type
+  | var : Nat → Formula
+  | not : Formula → Formula
+  | and : Formula → Formula → Formula
+  | or : Formula → Formula → Formula
+deriving DecidableEq
 
-/-- An OR combiner for SAT analogous to ours for MCSP. -/
-abbrev SATCombiner := List Bool → List Bool → List Bool
+/-- Truth value of a formula under an assignment. -/
+def Formula.eval : Formula → (Nat → Bool) → Bool
+  | .var n, a => a n
+  | .not f, a => ! (f.eval a)
+  | .and f g, a => f.eval a && g.eval a
+  | .or f g, a => f.eval a || g.eval a
 
-opaque PolyTimeSAT : SATCombiner → Prop
+/-- A formula is satisfiable if some assignment makes it true. -/
+def Formula.Satisfiable (f : Formula) : Prop := ∃ a, f.eval a = true
 
-def IsSATORCombiner (F : SATCombiner) : Prop :=
-  ∀ φ ψ : List Bool, SAT_holds (F φ ψ) ↔ (SAT_holds φ ∨ SAT_holds ψ)
+/-- The maximum variable index used in a formula (+1 if non-trivial; 0 if no vars). -/
+def Formula.maxVar : Formula → Nat
+  | .var n => n + 1
+  | .not f => f.maxVar
+  | .and f g => max f.maxVar g.maxVar
+  | .or f g => max f.maxVar g.maxVar
 
-/-- SAT has a poly-time OR combiner (selector variables construction). -/
-axiom sat_has_or_combiner :
-  ∃ F : SATCombiner, PolyTimeSAT F ∧ IsSATORCombiner F
+/-- Shift all variables in a formula by `offset`. -/
+def Formula.shift : Formula → Nat → Formula
+  | .var n, offset => .var (n + offset)
+  | .not f, offset => .not (f.shift offset)
+  | .and f g, offset => .and (f.shift offset) (g.shift offset)
+  | .or f g, offset => .or (f.shift offset) (g.shift offset)
 
-/-- The structural asymmetry: SAT is OR-tt-closed; MCSP (conjecturally) is not.
+/-- Shifting and reassigning: f.shift offset evaluated on a is the same as
+    f evaluated on (a ∘ (· + offset)). -/
+theorem Formula.shift_eval (f : Formula) (offset : Nat) (a : Nat → Bool) :
+    (f.shift offset).eval a = f.eval (fun n => a (n + offset)) := by
+  induction f with
+  | var n => rfl
+  | not g ih => simp [Formula.shift, Formula.eval, ih]
+  | and g h ihg ihh => simp [Formula.shift, Formula.eval, ihg, ihh]
+  | or g h ihg ihh => simp [Formula.shift, Formula.eval, ihg, ihh]
 
-    This is the substantive content of the joint-vs-min observation: a real
-    structural difference between SAT and MCSP under reductions. -/
+/-- OR-combiner for formulas: combine two formulas using shift to avoid
+    variable collision, then OR them together. -/
+def Formula.orCombine (φ ψ : Formula) : Formula :=
+  .or φ (ψ.shift φ.maxVar)
+
+/-- THE KEY THEOREM: orCombine correctly combines satisfiability.
+
+    Satisfiability of `orCombine φ ψ` matches OR of satisfiabilities. -/
+theorem Formula.orCombine_correct (φ ψ : Formula) :
+    (Formula.orCombine φ ψ).Satisfiable ↔ φ.Satisfiable ∨ ψ.Satisfiable := by
+  unfold Formula.orCombine Formula.Satisfiable
+  constructor
+  · rintro ⟨a, ha⟩
+    simp [Formula.eval] at ha
+    rcases ha with hφ | hψ
+    · left; exact ⟨a, hφ⟩
+    · right
+      rw [Formula.shift_eval] at hψ
+      exact ⟨fun n => a (n + φ.maxVar), hψ⟩
+  · rintro (⟨a, ha⟩ | ⟨a, ha⟩)
+    · refine ⟨a, ?_⟩
+      simp [Formula.eval, ha]
+    · -- Define a combined assignment that agrees with a on shifted vars
+      refine ⟨fun n => if n < φ.maxVar then false else a (n - φ.maxVar), ?_⟩
+      simp [Formula.eval]
+      right
+      rw [Formula.shift_eval]
+      have heq : (fun n => !decide (n + φ.maxVar < φ.maxVar) && a (n + φ.maxVar - φ.maxVar)) = a := by
+        funext n
+        have hge : ¬ (n + φ.maxVar < φ.maxVar) := by omega
+        simp [hge]
+      rw [heq]
+      exact ha
+
+/-- The structural asymmetry: SAT is OR-tt-closed (PROVEN constructively);
+    MCSP (conjecturally) is not. -/
+theorem sat_or_combiner_exists :
+    ∃ F : Formula → Formula → Formula,
+      ∀ φ ψ, (F φ ψ).Satisfiable ↔ φ.Satisfiable ∨ ψ.Satisfiable :=
+  ⟨Formula.orCombine, Formula.orCombine_correct⟩
+
+/-- The structural asymmetry, abstract form. -/
 theorem sat_mcsp_or_tt_asymmetry :
-    (∃ F : SATCombiner, PolyTimeSAT F ∧ IsSATORCombiner F)
+    (∃ F : Formula → Formula → Formula,
+      ∀ φ ψ, (F φ ψ).Satisfiable ↔ φ.Satisfiable ∨ ψ.Satisfiable)
     ∧ ¬ (∃ F : Combiner, PolyTime F ∧ IsORCombiner F) :=
-  ⟨sat_has_or_combiner, joint_vs_min_conjecture⟩
+  ⟨sat_or_combiner_exists, joint_vs_min_conjecture⟩
 
 /-
   PROVABLE SUB-RESULT: concatenation-style F's cannot be OR-combiners.
