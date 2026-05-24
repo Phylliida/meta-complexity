@@ -644,6 +644,72 @@ theorem polytime_or_combiner_structure
   · intros hMP T_small s_small hMCSP_yes
     exact max_preserving_or_combiner_not_tight hMP hor T_small s_small hMCSP_yes
 
+/-
+  CONCRETE COUNTEREXAMPLES: specific F constructions ruled out by our theorems.
+
+  These show the theorems aren't vacuous — they apply to natural,
+  explicitly-defined F constructions.
+-/
+
+/-- F_concat_max: F((T_1, s_1), (T_2, s_2)) := (concat T_1 T_2, max s_1 s_2).
+    A natural concatenation-with-max-threshold construction. -/
+noncomputable def F_concat_max : Combiner :=
+  fun a b => (concat a.1 b.1, max a.2 b.2)
+
+/-- F_concat_max is not an OR-combiner (ruled out by no_concat_or_combiner). -/
+theorem F_concat_max_not_or_combiner : ¬ IsORCombiner F_concat_max := by
+  intro hor
+  apply no_concat_or_combiner
+  refine ⟨F_concat_max, max, ?_, hor⟩
+  intro T1 T2 s1 s2
+  rfl
+
+/-- F_concat_sum: F((T_1, s_1), (T_2, s_2)) := (concat T_1 T_2, s_1 + s_2). -/
+noncomputable def F_concat_sum : Combiner :=
+  fun a b => (concat a.1 b.1, a.2 + b.2)
+
+theorem F_concat_sum_not_or_combiner : ¬ IsORCombiner F_concat_sum := by
+  intro hor
+  apply no_concat_or_combiner
+  refine ⟨F_concat_sum, fun s1 s2 => s1 + s2, ?_, hor⟩
+  intro T1 T2 s1 s2
+  rfl
+
+/-- F_concat_huge: F((T_1, s_1), (T_2, s_2)) := (concat T_1 T_2, 10^6).
+    Tries to set threshold huge so MCSP-yes always holds. -/
+noncomputable def F_concat_huge : Combiner :=
+  fun a b => (concat a.1 b.1, 1000000)
+
+theorem F_concat_huge_not_or_combiner : ¬ IsORCombiner F_concat_huge := by
+  intro hor
+  apply no_concat_or_combiner
+  refine ⟨F_concat_huge, fun _ _ => 1000000, ?_, hor⟩
+  intro T1 T2 s1 s2
+  rfl
+
+/-- F_concat_zero: F((T_1, s_1), (T_2, s_2)) := (concat T_1 T_2, 0).
+    Tries to set threshold zero so MCSP-no always holds. -/
+noncomputable def F_concat_zero : Combiner :=
+  fun a b => (concat a.1 b.1, 0)
+
+theorem F_concat_zero_not_or_combiner : ¬ IsORCombiner F_concat_zero := by
+  intro hor
+  apply no_concat_or_combiner
+  refine ⟨F_concat_zero, fun _ _ => 0, ?_, hor⟩
+  intro T1 T2 s1 s2
+  rfl
+
+/-- META-THEOREM: ANY F of the form (concat T_1 T_2, g(s_1, s_2)) is ruled out,
+    regardless of the choice of g. This packages the above examples uniformly. -/
+theorem any_concat_with_independent_threshold_not_or_combiner
+    (g : Nat → Nat → Nat) :
+    ¬ IsORCombiner (fun a b => (concat a.1 b.1, g a.2 b.2)) := by
+  intro hor
+  apply no_concat_or_combiner
+  refine ⟨_, g, ?_, hor⟩
+  intro T1 T2 s1 s2
+  rfl
+
 end ConcatImpossibility
 
 -- Stronger interpretation: for SAT, an analogous "OR combiner" trivially
