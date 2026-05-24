@@ -24,8 +24,13 @@ namespace Barriers.B14
 /-- A truth table is a finite Boolean sequence. -/
 def TruthTable : Type := List Bool
 
-/-- "T has a Boolean circuit of size ≤ s" — opaque, this is what MCSP asks. -/
-opaque HasSmallCircuit : TruthTable → Nat → Prop
+/-- Circuit-size of a truth table. Opaque in this file; in B14_Bridge it's
+    given a concrete definition via the Boolean circuit model. -/
+opaque CircuitSize_aux : TruthTable → Nat
+
+/-- "T has a Boolean circuit of size ≤ s" — DEFINED as CircuitSize T ≤ s.
+    This was previously an opaque axiom; now it's a definition. -/
+def HasSmallCircuit (T : TruthTable) (s : Nat) : Prop := CircuitSize_aux T ≤ s
 
 /-- MCSP membership. -/
 def MCSP (T : TruthTable) (s : Nat) : Prop := HasSmallCircuit T s
@@ -107,11 +112,15 @@ theorem sat_mcsp_or_tt_asymmetry :
 
 section ConcatImpossibility
 
-/-- The actual circuit size of a truth table. -/
-opaque CircuitSize : TruthTable → Nat
+/-- The circuit size of a truth table. Alias for CircuitSize_aux from above. -/
+def CircuitSize : TruthTable → Nat := CircuitSize_aux
 
-/-- MCSP interpreted via CircuitSize: T has circuit ≤ s iff CircuitSize T ≤ s. -/
-axiom HasSmallCircuit_iff : ∀ T s, HasSmallCircuit T s ↔ CircuitSize T ≤ s
+/-- The equivalence HasSmallCircuit T s ↔ CircuitSize T ≤ s — now a THEOREM
+    (not an axiom!) since we defined HasSmallCircuit as exactly this. -/
+theorem HasSmallCircuit_iff : ∀ T s, HasSmallCircuit T s ↔ CircuitSize T ≤ s := by
+  intro T s
+  unfold HasSmallCircuit CircuitSize
+  rfl
 
 /-- Truth-table concatenation. -/
 axiom concat : TruthTable → TruthTable → TruthTable
