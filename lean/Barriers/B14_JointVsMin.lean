@@ -299,22 +299,32 @@ theorem concat_self_le : ∀ T, CircuitSize (concat T T) ≤ CircuitSize T + 1 :
   rw [concat_self_size_eq T]
   omega
 
-/-- For every (k, n), there's a truth table at arity n with that circuit size.
-    This is an idealization — it's not always true (max CircuitSize at arity n is
-    bounded), but useful as an abstract assumption.
+/-- PROVABLE: at any arity n, there's a TT with CircuitSize ≤ 1.
+    (The constant-false function: its circuit is just `.const false`.) -/
+theorem exists_simple_TT_at_arity (n : Nat) :
+    ∃ T : TruthTable, T.arity = n ∧ CircuitSize_aux T ≤ 1 := by
+  refine ⟨{ arity := n, fn := fun _ => false }, rfl, ?_⟩
+  apply CircuitSize_aux_min
+  refine ⟨.const false, ?_, ?_⟩
+  · simp [Circuit.size]
+  · intro x; rfl
 
-    This is the ONLY existence axiom needed; the unconstrained-arity version
-    follows as a derived theorem. -/
-axiom exists_truth_table_at_arity :
-  ∀ (k n : Nat), ∃ T : TruthTable, T.arity = n ∧ CircuitSize T = k
+/-- AXIOM (counting / fundamental complexity): for any k, there's a TT with
+    CircuitSize ≥ k. (At some arity large enough — explicitly carried.) -/
+axiom exists_high_complexity_TT :
+  ∀ k : Nat, ∃ (n : Nat) (T : TruthTable), T.arity = n ∧ CircuitSize T ≥ k
 
-/-- DERIVED THEOREM (was axiom): for every k, there's a truth table with that
-    circuit size at SOME arity. Follows from exists_truth_table_at_arity. -/
+/-- Now: for every k, exists a TT with at LEAST that complexity.
+    Replaces the previous strict-equality version, which was over-strong. -/
 theorem exists_truth_table_of_complexity :
-  ∀ k : Nat, ∃ T : TruthTable, CircuitSize T = k := by
+  ∀ k : Nat, ∃ T : TruthTable, CircuitSize T ≥ k := by
   intro k
-  obtain ⟨T, _, hsize⟩ := exists_truth_table_at_arity k 0
+  obtain ⟨_, T, _, hsize⟩ := exists_high_complexity_TT k
   exact ⟨T, hsize⟩
+
+-- exists_truth_table_at_arity was removed — replaced by:
+-- - exists_simple_TT_at_arity (proven theorem, constant function)
+-- - exists_high_complexity_TT (axiom, counting-style existence)
 
 /-- concat_ge_left as the abstract claim (using CircuitSize, derived from concat_ge_left_aux). -/
 theorem concat_ge_left : ∀ T1 T2, CircuitSize T1 ≤ CircuitSize (concat T1 T2) := by
@@ -339,22 +349,23 @@ theorem no_concat_or_combiner :
     ¬ ∃ (F : Combiner) (g : Nat → Nat → Nat),
       IsConcatStyle F g ∧ IsORCombiner F := by
   rintro ⟨F, g, hconcat, hor⟩
-  -- Pick T_small with CircuitSize = 5 AND T_hard with CircuitSize = g 5 0 + 1,
-  -- both at the SAME arity (some n) so we can use concat_ge_right_aux.
-  obtain ⟨T_small, hT_small_arity, hT_small⟩ := exists_truth_table_at_arity 5 0
-  obtain ⟨T_hard, hT_hard_arity, hT_hard⟩ := exists_truth_table_at_arity (g 5 0 + 1) 0
+  -- Pick T_hard FIRST at some arity n (chosen by exists_high_complexity_TT).
+  obtain ⟨n, T_hard, hT_hard_arity, hT_hard⟩ := exists_high_complexity_TT (g 5 0 + 1)
+  -- Then T_small at THE SAME arity n.
+  obtain ⟨T_small, hT_small_arity, hT_small⟩ := exists_simple_TT_at_arity n
   have h_arity : T_small.arity = T_hard.arity := by rw [hT_small_arity, hT_hard_arity]
   -- Apply OR property at (T_small, 5), (T_hard, 0).
   have hF := hor T_small T_hard 5 0
   rw [hconcat T_small T_hard 5 0] at hF
   unfold MCSP at hF
   rw [HasSmallCircuit_iff, HasSmallCircuit_iff, HasSmallCircuit_iff] at hF
-  have hL : CircuitSize T_small ≤ 5 := hT_small ▸ Nat.le_refl 5
+  -- T_small has CircuitSize ≤ 1 ≤ 5, so MCSP-yes at threshold 5.
+  have hL : CircuitSize T_small ≤ 5 := Nat.le_trans hT_small (by omega)
   have hC : CircuitSize (concat T_small T_hard) ≤ g 5 0 := hF.mpr (Or.inl hL)
-  -- Use concat_ge_right_aux (the PROVEN theorem, not the axiom).
+  -- Use concat_ge_right_aux (the PROVEN theorem).
   have hC_ge : CircuitSize T_hard ≤ CircuitSize (concat T_small T_hard) :=
     concat_ge_right_aux T_small T_hard h_arity
-  rw [hT_hard] at hC_ge
+  -- hT_hard : CircuitSize T_hard ≥ g 5 0 + 1
   omega
 
 /-- A more general notion: F's truth-table output "preserves max complexity"
@@ -451,25 +462,22 @@ theorem no_threshold_independent_max_preserving_or_combiner :
       IsMaxPreserving F ∧
       IsORCombiner F := by
   rintro ⟨F, ⟨g, hg⟩, ⟨c, hMP⟩, hor⟩
-  -- Pick T_small with CircuitSize = 5.
-  obtain ⟨T_small, hT_small⟩ := exists_truth_table_of_complexity 5
-  -- Pick T_hard with CircuitSize = g 5 0 + c + 1.
-  -- This is > g 5 0 + c, which is the key.
+  -- Pick T_small with CircuitSize ≤ 1 (a constant function works, at any arity).
+  obtain ⟨T_small, _, hT_small⟩ := exists_simple_TT_at_arity 0
+  -- Pick T_hard with CircuitSize ≥ g 5 0 + c + 1 (large enough for contradiction).
   obtain ⟨T_hard, hT_hard⟩ := exists_truth_table_of_complexity (g 5 0 + c + 1)
   -- Apply OR property at (T_small, 5), (T_hard, 0).
   have hF := hor T_small T_hard 5 0
   unfold MCSP at hF
   rw [HasSmallCircuit_iff, HasSmallCircuit_iff, HasSmallCircuit_iff] at hF
-  -- Left disjunct holds: T_small fits at threshold 5.
-  have hL : CircuitSize T_small ≤ 5 := hT_small ▸ Nat.le_refl 5
+  -- Left disjunct holds: T_small has CircuitSize ≤ 1 ≤ 5.
+  have hL : CircuitSize T_small ≤ 5 := Nat.le_trans hT_small (by omega)
   have hC : CircuitSize (F (T_small, 5) (T_hard, 0)).1 ≤
             (F (T_small, 5) (T_hard, 0)).2 := hF.mpr (Or.inl hL)
-  -- The threshold is g 5 0 by independence.
   rw [hg T_small T_hard 5 0] at hC
   -- Max-preserving: CircuitSize T_hard ≤ CircuitSize (F output).1 + c.
   have hMP_inst := hMP T_small T_hard 5 0
-  rw [hT_hard] at hMP_inst
-  -- Combining: g 5 0 + c + 1 ≤ CircuitSize (F output).1 + c ≤ g 5 0 + c.
+  -- Combine: g 5 0 + c + 1 ≤ CircuitSize T_hard ≤ CircuitSize (F output).1 + c ≤ g 5 0 + c.
   omega
 
 -- The corollary `no_concat_or_combiner_via_generalization` previously used the
@@ -753,10 +761,10 @@ theorem no_polytime_bounded_or_combiner :
     ¬ ∃ (F : Combiner) (K : Nat),
       PolyTimeCombiner F ∧ IsBoundedOutput F K ∧ IsORCombiner F := by
   rintro ⟨F, K, hPT, hBounded, hor⟩
-  -- Find an MCSP-no input: TT with CircuitSize = 1 fails MCSP at threshold 0.
+  -- Find an MCSP-no input: TT with CircuitSize ≥ 1 fails MCSP at threshold 0.
   obtain ⟨T_hard, hT_hard⟩ := exists_truth_table_of_complexity 1
   have hHardNo : ¬ HasSmallCircuit T_hard 0 := by
-    rw [HasSmallCircuit_iff, hT_hard]
+    rw [HasSmallCircuit_iff]
     omega
   have hDecider : IsMCSPDecider (deriveMCSPDecider F T_hard 0) :=
     derived_decider_correct hor T_hard 0 hHardNo
