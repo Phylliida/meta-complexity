@@ -154,6 +154,68 @@ theorem no_concat_or_combiner :
   rw [hT_hard] at hC_ge
   omega
 
+/-- A more general notion: F's truth-table output "preserves max complexity"
+    if its CircuitSize is at least CircuitSize T_2 (or T_1) up to a constant.
+
+    This captures any F that "fully encodes" both inputs into its output. -/
+def IsMaxPreserving (F : Combiner) : Prop :=
+  ∃ c : Nat,
+    ∀ T1 T2 s1 s2,
+      CircuitSize T2 ≤ CircuitSize (F (T1, s1) (T2, s2)).1 + c
+
+/-
+  CONDITIONAL GENERALIZATION: If F is max-preserving, then F being an OR
+  combiner implies a poly-time lower bound on CircuitSize, which would
+  give a partial poly-time MCSP-like algorithm.
+
+  The full generalization "no max-preserving F is an OR combiner" is
+  NOT provable in our axiomatization without additional assumptions
+  about how F's threshold can grow. Specifically, the threshold can
+  depend adaptively on T_2, so the "vary T_hard to arbitrary CircuitSize"
+  trick that works for concat doesn't directly extend.
+
+  We state this generalization as a *conjecture* (axiom), and derive
+  the lower-bound consequence as a real theorem.
+-/
+
+/-- Threshold-extraction function: given an OR combiner F, the threshold
+    it outputs for inputs (T_small, s_small, T_2, s_2). -/
+def extractThreshold (F : Combiner) (T_small : TruthTable) (s_small : Nat) :
+    TruthTable → Nat → Nat :=
+  fun T2 s2 => (F (T_small, s_small) (T2, s2)).2
+
+/-- PROVABLE consequence of max-preserving + OR combiner: the extracted
+    threshold is a poly-time lower bound on CircuitSize (up to additive c). -/
+theorem max_preserving_OR_gives_circuit_lower_bound
+    {F : Combiner} (hMP : IsMaxPreserving F) (hor : IsORCombiner F)
+    (T_small : TruthTable) (s_small : Nat)
+    (hMCSP_yes : CircuitSize T_small ≤ s_small) :
+    ∃ c : Nat, ∀ T2 s2,
+      CircuitSize T2 ≤ extractThreshold F T_small s_small T2 s2 + c := by
+  obtain ⟨c, hMP_c⟩ := hMP
+  refine ⟨c, fun T2 s2 => ?_⟩
+  -- Apply OR property: with T_small MCSP-yes, OR is True.
+  have hF := hor T_small T2 s_small s2
+  unfold MCSP at hF
+  rw [HasSmallCircuit_iff, HasSmallCircuit_iff, HasSmallCircuit_iff] at hF
+  have hRHS : CircuitSize T_small ≤ s_small ∨ CircuitSize T2 ≤ s2 := Or.inl hMCSP_yes
+  -- CircuitSize T_out ≤ s_out
+  have hC : CircuitSize (F (T_small, s_small) (T2, s2)).1 ≤
+            (F (T_small, s_small) (T2, s2)).2 := hF.mpr hRHS
+  -- Max-preserving: CircuitSize T2 ≤ CircuitSize T_out + c
+  have hMP_inst := hMP_c T_small T2 s_small s2
+  -- Combine: CircuitSize T2 ≤ CircuitSize T_out + c ≤ s_out + c
+  unfold extractThreshold
+  omega
+
+/-- The CONJECTURE (not provable in this Lean framework): no max-preserving
+    F can be an OR combiner. The above theorem shows max-preserving F
+    *gives* a poly-time lower-bound algorithm for CircuitSize; by results
+    from meta-complexity (Hirahara, Allender-Ilango), this is conjectured
+    to be impossible. -/
+axiom no_max_preserving_or_combiner_conjecture :
+  ¬ ∃ F : Combiner, IsMaxPreserving F ∧ IsORCombiner F
+
 end ConcatImpossibility
 
 -- Stronger interpretation: for SAT, an analogous "OR combiner" trivially
