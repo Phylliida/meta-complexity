@@ -179,4 +179,83 @@ theorem exists_circuit_and_function_of_size (k : Nat) (hk : 1 ≤ k) :
   refine ⟨c, c.eval, hsize, ?_⟩
   intro x; rfl
 
+/-
+  BRIDGE: BoolFn-level "concat" and the analog of concat_ge_left.
+
+  We work at the BoolFn level (not the List Bool level) to avoid bit-encoding
+  details. The concat operation at this level: given f, g : BoolFn and a
+  selector index n, build the function that returns f when input n is false,
+  and g when input n is true.
+
+  This is the concrete content of B14's `concat` axiom.
+-/
+
+/-- f is "input-n-independent" if its value doesn't depend on the n-th input. -/
+def isInputIndependent (f : BoolFn) (n : Nat) : Prop :=
+  ∀ x b, f (fun i => if i = n then b else x i) = f x
+
+/-- The BoolFn-level concatenation: selector-based combination of two
+    functions. concatBF n f g returns g when input n is true, f when false. -/
+def concatBF (n : Nat) (f g : BoolFn) : BoolFn :=
+  fun x => if x n then g x else f x
+
+/-- KEY BRIDGE LEMMA: restricting concatBF at the selector to false recovers f,
+    provided f doesn't depend on the selector input. -/
+theorem concatBF_restrict_left (n : Nat) (f g : BoolFn) (hf : isInputIndependent f n) :
+    (fun x => (concatBF n f g) (fun i => if i = n then false else x i)) = f := by
+  funext x
+  show (concatBF n f g) (fun i => if i = n then false else x i) = f x
+  unfold concatBF
+  have h : (fun i => if i = n then false else x i) n = false := by simp
+  rw [h]
+  exact hf x false
+
+/-- Symmetric: restricting concatBF at the selector to true recovers g. -/
+theorem concatBF_restrict_right (n : Nat) (f g : BoolFn) (hg : isInputIndependent g n) :
+    (fun x => (concatBF n f g) (fun i => if i = n then true else x i)) = g := by
+  funext x
+  show (concatBF n f g) (fun i => if i = n then true else x i) = g x
+  unfold concatBF
+  have h : (fun i => if i = n then true else x i) n = true := by simp
+  rw [h]
+  exact hg x true
+
+/-- MAIN BRIDGE THEOREM: The BoolFn analog of `concat_ge_left`.
+
+    If concatBF n f g is computable in size s, then f is also computable
+    in size s. (Provided f doesn't depend on the selector input n.)
+
+    This is the concrete content of `concat_ge_left` in B14_JointVsMin. -/
+theorem concat_computability_ge_left
+    (n : Nat) (f g : BoolFn) (hf : isInputIndependent f n) (s : Nat) :
+    computableInSize (concatBF n f g) s → computableInSize f s := by
+  rintro ⟨c, hSize, hComputes⟩
+  -- Restrict c at input n to false; it has size ≤ s (by restrict_size_le).
+  refine ⟨c.restrict n false, ?_, ?_⟩
+  · exact Nat.le_trans (Circuit.restrict_size_le c n false) hSize
+  · -- It computes f, because:
+    -- (restricted c) x = c (x with n=false) = (concatBF n f g) (x with n=false) = f x
+    intro x
+    rw [Circuit.restrict_eval]
+    have := hComputes (fun i => if i = n then false else x i)
+    rw [this]
+    -- Now goal: concatBF n f g (fun i => if i = n then false else x i) = f x
+    -- This is exactly concatBF_restrict_left applied pointwise.
+    have heq := concatBF_restrict_left n f g hf
+    exact congrFun heq x
+
+/-- Symmetric: the BoolFn analog of `concat_ge_right`. -/
+theorem concat_computability_ge_right
+    (n : Nat) (f g : BoolFn) (hg : isInputIndependent g n) (s : Nat) :
+    computableInSize (concatBF n f g) s → computableInSize g s := by
+  rintro ⟨c, hSize, hComputes⟩
+  refine ⟨c.restrict n true, ?_, ?_⟩
+  · exact Nat.le_trans (Circuit.restrict_size_le c n true) hSize
+  · intro x
+    rw [Circuit.restrict_eval]
+    have := hComputes (fun i => if i = n then true else x i)
+    rw [this]
+    have heq := concatBF_restrict_right n f g hg
+    exact congrFun heq x
+
 end Barriers.B14.Circuits
