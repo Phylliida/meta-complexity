@@ -19,3 +19,4 @@ import Barriers.B10_SearchDecisionGap
 import Barriers.B11_MonotoneGap
 import Barriers.B12_TimeSpaceSaturation
 import Barriers.B13_BlackBoxReduction
+import Barriers.B14_JointVsMin
