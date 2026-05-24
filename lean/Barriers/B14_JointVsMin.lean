@@ -248,8 +248,57 @@ theorem concat_ge_right_aux (T1 T2 : TruthTable) (h : T1.arity = T2.arity) :
     establish arity matching, but it's now SUPERSEDED by concat_ge_right_aux. -/
 axiom concat_ge_right : ∀ T1 T2, CircuitSize T2 ≤ CircuitSize (concat T1 T2)
 
-/-- Upper bound on self-concatenation: doubling a truth table only adds a small constant. -/
-axiom concat_self_le : ∀ T, CircuitSize (concat T T) ≤ CircuitSize T + 1
+/-- (concat T T).toBoolFn equals T.toBoolFn — both halves are T. -/
+theorem concat_self_toBoolFn (T : TruthTable) :
+    (concat T T).toBoolFn = T.toBoolFn := by
+  funext x
+  show (concat T T).fn (encodeBits (T.arity + 1) x) = T.fn (encodeBits T.arity x)
+  rw [encodeBits_succ]
+  by_cases hxn : x T.arity
+  · -- High half
+    have h_idx_ge : ¬ (encodeBits T.arity x + (if x T.arity then 2^T.arity else 0) < 2^T.arity) := by
+      rw [if_pos hxn]
+      have := encodeBits_lt T.arity x; omega
+    show (if encodeBits T.arity x + (if x T.arity then 2^T.arity else 0) < 2^T.arity
+          then T.fn (encodeBits T.arity x + (if x T.arity then 2^T.arity else 0))
+          else T.fn (encodeBits T.arity x + (if x T.arity then 2^T.arity else 0) - 2^T.arity))
+         = T.fn (encodeBits T.arity x)
+    rw [if_neg h_idx_ge, if_pos hxn]
+    congr 1
+    omega
+  · -- Low half
+    have h_idx_lt : encodeBits T.arity x + (if x T.arity then 2^T.arity else 0) < 2^T.arity := by
+      rw [if_neg hxn]; simp; exact encodeBits_lt T.arity x
+    show (if encodeBits T.arity x + (if x T.arity then 2^T.arity else 0) < 2^T.arity
+          then T.fn (encodeBits T.arity x + (if x T.arity then 2^T.arity else 0))
+          else T.fn (encodeBits T.arity x + (if x T.arity then 2^T.arity else 0) - 2^T.arity))
+         = T.fn (encodeBits T.arity x)
+    rw [if_pos h_idx_lt, if_neg hxn]
+    -- Goal: T.fn (encodeBits T.arity x + 0) = T.fn (encodeBits T.arity x)
+    rfl
+
+/-- CircuitSize of concat T T equals CircuitSize of T (both halves are T). -/
+theorem concat_self_size_eq (T : TruthTable) :
+    CircuitSize_aux (concat T T) = CircuitSize_aux T := by
+  apply Nat.le_antisymm
+  · -- (concat T T) ≤ T
+    apply CircuitSize_aux_min
+    unfold TruthTable.computableInSize
+    rw [concat_self_toBoolFn]
+    exact CircuitSize_aux_spec T
+  · -- T ≤ (concat T T)
+    apply CircuitSize_aux_min
+    have h := CircuitSize_aux_spec (concat T T)
+    unfold TruthTable.computableInSize at h
+    rw [concat_self_toBoolFn] at h
+    exact h
+
+/-- concat_self_le: PROVEN as a theorem (≤ trivially, since equal). -/
+theorem concat_self_le : ∀ T, CircuitSize (concat T T) ≤ CircuitSize T + 1 := by
+  intro T
+  unfold CircuitSize
+  rw [concat_self_size_eq T]
+  omega
 
 /-- For every k in a wide range, there exists a truth table of that circuit size. -/
 axiom exists_truth_table_of_complexity :
