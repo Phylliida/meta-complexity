@@ -491,22 +491,69 @@ theorem derived_decider_correct
 def IsBoundedOutput (F : Combiner) (K : Nat) : Prop :=
   ∀ T1 T2 s1 s2, CircuitSize (F (T1, s1) (T2, s2)).1 ≤ K
 
-/-- RESTRICTED, DEFENSIBLE AXIOM (replaces the problematic universal one):
-    if F is poly-time AND has bounded-CircuitSize output (≤ K for constant K),
-    then the derived MCSP decider is poly-time.
+/-
+  ATOMIC POLY-TIME AXIOMS
 
-    Why this is genuinely defensible (unlike the universal version):
-    deciding MCSP on a truth table T with CircuitSize T ≤ K requires
-    checking circuits of size ≤ s_out (≤ K). There are 2^O(K log K) such
-    circuits. For K = constant, this is constant-time per check. So the
-    derived decider really is poly-time in this restricted case.
+  Rather than a compound axiom `polytime_bounded_derived_decider`, we
+  decompose into three atomic axioms, each capturing a single standard
+  complexity-theoretic fact. The bounded-derived-decider claim becomes
+  a derived theorem from these.
+-/
 
-    This is morally true in standard complexity theory. -/
-axiom polytime_bounded_derived_decider :
-  ∀ {F : Combiner} {K : Nat},
-    PolyTimeCombiner F → IsBoundedOutput F K →
+/-- ATOMIC AXIOM 1: K-bounded MCSP is in P.
+
+    For each constant K, deciding MCSP on truth tables with
+    CircuitSize ≤ K is poly-time. (True: enumerate ≤ K-sized circuits,
+    constant-time for fixed K.) -/
+axiom mcsp_bounded_in_P :
+  ∀ K : Nat,
+    PolyTimeAlg (fun T s => HasSmallCircuit T s ∧ CircuitSize T ≤ K)
+
+/-- ATOMIC AXIOM 2: PolyTime closure under composition with a Combiner.
+
+    If F is a poly-time Combiner and A is a poly-time MCSP-algorithm,
+    then composing them (fix one input of F, vary the other, feed to A)
+    yields a poly-time MCSP-algorithm. Standard. -/
+axiom polytime_combiner_compose :
+  ∀ {F : Combiner} {A : MCSPAlgorithm},
+    PolyTimeCombiner F → PolyTimeAlg A →
   ∀ T_hard : TruthTable, ∀ s_hard : Nat,
-    PolyTimeAlg (deriveMCSPDecider F T_hard s_hard)
+    PolyTimeAlg (fun T s => A (F (T_hard, s_hard) (T, s)).1 (F (T_hard, s_hard) (T, s)).2)
+
+/-- ATOMIC AXIOM 3: PolyTime respects extensional equality.
+
+    If two algorithms agree on all inputs, they are both poly-time or
+    both not. Standard structural fact. -/
+axiom polytime_alg_ext :
+  ∀ {A B : MCSPAlgorithm},
+    (∀ T s, A T s ↔ B T s) → PolyTimeAlg A → PolyTimeAlg B
+
+/-- THEOREM (derived from atomic axioms, no longer an axiom):
+    For poly-time F with bounded-output, the derived MCSP decider is
+    poly-time.
+
+    This is the result we previously took as an axiom; it now follows
+    from the three atomic axioms above. -/
+theorem polytime_bounded_derived_decider
+    {F : Combiner} {K : Nat}
+    (hPT : PolyTimeCombiner F) (hBounded : IsBoundedOutput F K) :
+    ∀ T_hard : TruthTable, ∀ s_hard : Nat,
+      PolyTimeAlg (deriveMCSPDecider F T_hard s_hard) := by
+  intro T_hard s_hard
+  -- Step 1: composing F with K-bounded MCSP gives a poly-time algorithm.
+  have h_compose : PolyTimeAlg (fun T s =>
+    (fun T' s' => HasSmallCircuit T' s' ∧ CircuitSize T' ≤ K)
+      (F (T_hard, s_hard) (T, s)).1 (F (T_hard, s_hard) (T, s)).2) :=
+    polytime_combiner_compose hPT (mcsp_bounded_in_P K) T_hard s_hard
+  -- Step 2: under hBounded, the composed function is extensionally equal to
+  -- deriveMCSPDecider (the "AND CircuitSize ≤ K" conjunct is always true).
+  apply polytime_alg_ext _ h_compose
+  intro T s
+  unfold deriveMCSPDecider
+  constructor
+  · exact fun ⟨h, _⟩ => h
+  · intro h
+    exact ⟨h, hBounded T_hard T s_hard s⟩
 
 /-- THEOREM (genuinely conditional only on defensible axioms):
     No poly-time F with bounded output is an OR-combiner for MCSP.
