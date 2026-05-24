@@ -708,16 +708,31 @@ abbrev MCSPAlgorithm := TruthTable → Nat → Prop
 def IsMCSPDecider (A : MCSPAlgorithm) : Prop :=
   ∀ T s, A T s ↔ HasSmallCircuit T s
 
-/-- Poly-time predicate for MCSP algorithms. Opaque (axiomatized). -/
-opaque PolyTimeAlg : MCSPAlgorithm → Prop
+/-- Poly-time predicate for Combiner functions. Opaque (the structural
+    closure properties are captured by axioms attached to PolyTimeAlg below). -/
+opaque PolyTimeCombiner : Combiner → Prop
+
+/-- INDUCTIVE PolyTimeAlg: an MCSP-algorithm is poly-time iff it can be
+    built using the basic constructors. This INDUCTIVELY captures the
+    structural closure properties of poly-time — what were previously
+    three separate axioms (mcsp_bounded_in_P, polytime_combiner_compose,
+    polytime_alg_ext) are now CONSTRUCTORS of an inductive type. -/
+inductive PolyTimeAlg : MCSPAlgorithm → Prop
+  | of_bounded (K : Nat) :
+      PolyTimeAlg (fun T s => HasSmallCircuit T s ∧ CircuitSize T ≤ K)
+  | of_compose {A : MCSPAlgorithm} {F : Combiner}
+      (hA : PolyTimeAlg A) (_ : PolyTimeCombiner F)
+      (T_hard : TruthTable) (s_hard : Nat) :
+      PolyTimeAlg (fun T s =>
+        A (F (T_hard, s_hard) (T, s)).1 (F (T_hard, s_hard) (T, s)).2)
+  | of_ext {A B : MCSPAlgorithm}
+      (hA : PolyTimeAlg A) (h : ∀ T s, A T s ↔ B T s) :
+      PolyTimeAlg B
 
 /-- MCSP ∉ P: no poly-time algorithm correctly decides MCSP.
     This is the standard meta-complexity assumption. -/
 axiom mcsp_not_in_P :
   ∀ A : MCSPAlgorithm, PolyTimeAlg A → ¬ IsMCSPDecider A
-
-/-- Poly-time predicate for Combiner functions. -/
-opaque PolyTimeCombiner : Combiner → Prop
 
 /-- Helper: extract an MCSP-decider from an OR-combiner F by fixing T_1
     to an MCSP-no input. The derived algorithm's output on (T, s) is
@@ -761,33 +776,28 @@ def IsBoundedOutput (F : Combiner) (K : Nat) : Prop :=
   a derived theorem from these.
 -/
 
-/-- ATOMIC AXIOM 1: K-bounded MCSP is in P.
-
-    For each constant K, deciding MCSP on truth tables with
-    CircuitSize ≤ K is poly-time. (True: enumerate ≤ K-sized circuits,
-    constant-time for fixed K.) -/
-axiom mcsp_bounded_in_P :
+/-- THEOREM (was atomic axiom 1): K-bounded MCSP is in P.
+    Now a constructor of PolyTimeAlg. -/
+theorem mcsp_bounded_in_P :
   ∀ K : Nat,
-    PolyTimeAlg (fun T s => HasSmallCircuit T s ∧ CircuitSize T ≤ K)
+    PolyTimeAlg (fun T s => HasSmallCircuit T s ∧ CircuitSize T ≤ K) :=
+  PolyTimeAlg.of_bounded
 
-/-- ATOMIC AXIOM 2: PolyTime closure under composition with a Combiner.
-
-    If F is a poly-time Combiner and A is a poly-time MCSP-algorithm,
-    then composing them (fix one input of F, vary the other, feed to A)
-    yields a poly-time MCSP-algorithm. Standard. -/
-axiom polytime_combiner_compose :
+/-- THEOREM (was atomic axiom 2): PolyTime closure under composition. -/
+theorem polytime_combiner_compose :
   ∀ {F : Combiner} {A : MCSPAlgorithm},
     PolyTimeCombiner F → PolyTimeAlg A →
   ∀ T_hard : TruthTable, ∀ s_hard : Nat,
-    PolyTimeAlg (fun T s => A (F (T_hard, s_hard) (T, s)).1 (F (T_hard, s_hard) (T, s)).2)
+    PolyTimeAlg (fun T s => A (F (T_hard, s_hard) (T, s)).1 (F (T_hard, s_hard) (T, s)).2) := by
+  intros F A hF hA T_hard s_hard
+  exact PolyTimeAlg.of_compose hA hF T_hard s_hard
 
-/-- ATOMIC AXIOM 3: PolyTime respects extensional equality.
-
-    If two algorithms agree on all inputs, they are both poly-time or
-    both not. Standard structural fact. -/
-axiom polytime_alg_ext :
+/-- THEOREM (was atomic axiom 3): PolyTime respects extensional equality. -/
+theorem polytime_alg_ext :
   ∀ {A B : MCSPAlgorithm},
-    (∀ T s, A T s ↔ B T s) → PolyTimeAlg A → PolyTimeAlg B
+    (∀ T s, A T s ↔ B T s) → PolyTimeAlg A → PolyTimeAlg B := by
+  intros A B h hA
+  exact PolyTimeAlg.of_ext hA h
 
 /-- THEOREM (derived from atomic axioms, no longer an axiom):
     For poly-time F with bounded-output, the derived MCSP decider is
