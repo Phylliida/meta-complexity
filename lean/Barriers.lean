@@ -16,3 +16,6 @@ import Barriers.B07_FineGrainedCircularity
 import Barriers.B08_HardnessMagnification
 import Barriers.B09_StrengthMismatch
 import Barriers.B10_SearchDecisionGap
+import Barriers.B11_MonotoneGap
+import Barriers.B12_TimeSpaceSaturation
+import Barriers.B13_BlackBoxReduction

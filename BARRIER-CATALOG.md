@@ -16,6 +16,9 @@ A consolidated summary of the 10 barriers found, with their character and proven
 | 8 | Hardness Magnification Barrier | Weak-implies-strong magnification | ✓ | ✗ (McKay-Murray-Williams 2019) | BARRIER-SEARCH-13.md |
 | 9 | Strength-Mismatch Barrier | Proof-theoretic strength | ✓ | ✗ (Razborov 1995, extended) | BARRIER-SEARCH-14.md |
 | 10 | Search-Decision Gap Barrier | Direction/framing barrier | ✓ | ✗ (TFNP literature) | BARRIER-SEARCH-15.md |
+| 11 | Monotone-Non-Monotone Gap Barrier | Model-class no-go (negation) | ✓ | ✗ (Razborov 1989 matching) | BARRIER-SEARCH-16.md |
+| 12 | Time-Space Tradeoff Saturation Barrier | Quantitative technique limit | ✓ | ✗ (Williams 2008 et al.) | BARRIER-SEARCH-17.md |
+| 13 | Black-Box Reduction Barrier | Meta-reduction impossibility | ✓ | ✗ (Impagliazzo-Rudich 1989, RTV 2004) | BARRIER-SEARCH-18.md |
 
 ## Taxonomy
 
