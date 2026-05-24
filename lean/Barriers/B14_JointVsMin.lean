@@ -584,6 +584,66 @@ theorem no_polytime_bounded_or_combiner :
 axiom no_polytime_unbounded_or_combiner_conjecture :
   ¬ ∃ F : Combiner, PolyTimeCombiner F ∧ IsORCombiner F
 
+/-
+  STRUCTURE THEOREM: contrapositives of our impossibility results,
+  giving a positive characterization of any hypothetical poly-time
+  OR-combiner F.
+
+  These theorems tell us what F MUST look like, structurally, in order
+  to be a poly-time OR-combiner. Each constraint is a real consequence
+  of our impossibility theorems.
+-/
+
+/-- Contrapositive of no_polytime_bounded_or_combiner:
+    Any poly-time OR-combiner has unbounded output. -/
+theorem polytime_or_combiner_has_unbounded_output
+    {F : Combiner} (hPT : PolyTimeCombiner F) (hor : IsORCombiner F) :
+    ∀ K : Nat, ¬ IsBoundedOutput F K := by
+  intro K hBounded
+  apply no_polytime_bounded_or_combiner
+  exact ⟨F, K, hPT, hBounded, hor⟩
+
+/-- Contrapositive of no_threshold_independent_max_preserving_or_combiner:
+    Any max-preserving OR-combiner has adaptive threshold (depending on T's). -/
+theorem max_preserving_or_combiner_has_adaptive_threshold
+    {F : Combiner} (hMP : IsMaxPreserving F) (hor : IsORCombiner F) :
+    ¬ HasInputIndependentThreshold F := by
+  intro hIndep
+  apply no_threshold_independent_max_preserving_or_combiner
+  exact ⟨F, hIndep, hMP, hor⟩
+
+/-- Contrapositive of no_max_preserving_tight_or_combiner:
+    If F is max-preserving and OR-combiner, F cannot be tight relative to
+    any (T_small, s_small) with T_small MCSP-yes. -/
+theorem max_preserving_or_combiner_not_tight
+    {F : Combiner} (hMP : IsMaxPreserving F) (hor : IsORCombiner F)
+    (T_small : TruthTable) (s_small : Nat)
+    (hMCSP_yes : CircuitSize T_small ≤ s_small) :
+    ¬ IsTight F T_small s_small := by
+  intro hTight
+  apply no_max_preserving_tight_or_combiner
+  exact ⟨F, T_small, s_small, hMP, hor, hMCSP_yes, hTight⟩
+
+/-- COMBINED STRUCTURE THEOREM:
+    Any poly-time OR-combiner F has the following structural properties:
+    1. Unbounded output: CircuitSize of output is not bounded by any K.
+    2. If max-preserving: threshold cannot be input-independent.
+    3. If max-preserving: cannot be tight (under Gap-MCSP conjecture).
+
+    This is a positive characterization — "shape information" — of any
+    hypothetical poly-time OR-combiner. -/
+theorem polytime_or_combiner_structure
+    {F : Combiner} (hPT : PolyTimeCombiner F) (hor : IsORCombiner F) :
+    (∀ K : Nat, ¬ IsBoundedOutput F K) ∧
+    (IsMaxPreserving F → ¬ HasInputIndependentThreshold F) ∧
+    (IsMaxPreserving F → ∀ T_small s_small,
+      CircuitSize T_small ≤ s_small → ¬ IsTight F T_small s_small) := by
+  refine ⟨polytime_or_combiner_has_unbounded_output hPT hor, ?_, ?_⟩
+  · intro hMP
+    exact max_preserving_or_combiner_has_adaptive_threshold hMP hor
+  · intros hMP T_small s_small hMCSP_yes
+    exact max_preserving_or_combiner_not_tight hMP hor T_small s_small hMCSP_yes
+
 end ConcatImpossibility
 
 -- Stronger interpretation: for SAT, an analogous "OR combiner" trivially
