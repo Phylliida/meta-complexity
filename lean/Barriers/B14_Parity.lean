@@ -130,9 +130,7 @@ theorem parityFn_uses_all_inputs (n : Nat) (c : Circuit)
     Hence |inputsUsed| ≥ n. By size_ge_inputs, c.size ≥ |inputsUsed| ≥ n. -/
 theorem parityFn_circuit_size (n : Nat) (c : Circuit) (h : ∀ x, c.eval x = parityFn n x) :
     n ≤ c.size := by
-  -- All of {0, 1, ..., n-1} are in c.inputsUsed
   have h_all : ∀ i, i < n → i ∈ c.inputsUsed := parityFn_uses_all_inputs n c h
-  -- So |c.inputsUsed| ≥ n
   have h_subset : Finset.range n ⊆ c.inputsUsed := by
     intro i hi
     simp at hi
@@ -141,5 +139,13 @@ theorem parityFn_circuit_size (n : Nat) (c : Circuit) (h : ∀ x, c.eval x = par
     calc n = (Finset.range n).card := by rw [Finset.card_range]
       _ ≤ c.inputsUsed.card := Finset.card_le_card h_subset
   exact Nat.le_trans h_card (Circuit.size_ge_inputs c)
+
+/-- COROLLARY: any function f equal to parityFn n on appropriate inputs requires
+    a circuit of size ≥ n. We can also relax to BoolFn agreeing only on a
+    specific subset. -/
+theorem parityFn_computableInSize_ge (n s : Nat) (h : computableInSize (parityFn n) s) :
+    n ≤ s := by
+  obtain ⟨c, hcsize, hcompute⟩ := h
+  exact Nat.le_trans (parityFn_circuit_size n c hcompute) hcsize
 
 end Barriers.B14.Circuits

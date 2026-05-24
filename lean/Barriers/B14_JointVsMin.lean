@@ -19,7 +19,9 @@
 
 import Barriers.Basic
 import Barriers.B14_Bridge
+import Barriers.B14_Parity
 import Mathlib.Data.Nat.Find
+import Mathlib.Data.Nat.Bitwise
 
 namespace Barriers.B14
 
@@ -376,7 +378,17 @@ theorem exists_simple_TT_at_arity (n : Nat) :
   · intro x; rfl
 
 /-- AXIOM (counting / fundamental complexity): for any k, there's a TT with
-    CircuitSize ≥ k. (At some arity large enough — explicitly carried.) -/
+    CircuitSize ≥ k. (At some arity large enough — explicitly carried.)
+
+    NOTE: The PARITY-based proof is laid out in B14_Parity:
+    - parityFn_circuit_size: ∀ c computing parityFn n, c.size ≥ n
+    - parityFn_computableInSize_ge: computableInSize (parityFn n) s → n ≤ s
+
+    Completing this axiom into a theorem requires defining a TruthTable T
+    such that T.toBoolFn = parityFn n. This requires showing
+    (encodeBits n x).testBit j = x j for j < n — a Nat-bit lemma whose
+    proof requires careful interaction with mathlib's Nat.testBit_*
+    machinery. Left as future work; the parity infrastructure is in place. -/
 axiom exists_high_complexity_TT :
   ∀ k : Nat, ∃ (n : Nat) (T : TruthTable), T.arity = n ∧ CircuitSize T ≥ k
 
