@@ -155,8 +155,11 @@ theorem HasSmallCircuit_iff : ∀ T s, HasSmallCircuit T s ↔ CircuitSize T ≤
   unfold HasSmallCircuit CircuitSize
   rfl
 
-/-- Truth-table concatenation. -/
-axiom concat : TruthTable → TruthTable → TruthTable
+/-- Truth-table concatenation: produces a TT of arity n+1 from two TTs of
+    arity n. CONCRETE definition (was previously axiomatic type declaration). -/
+def concat (T1 T2 : TruthTable) : TruthTable :=
+  { arity := T1.arity + 1
+    fn := fun i => if i < 2^T1.arity then T1.fn i else T2.fn (i - 2^T1.arity) }
 
 /-- Lower bound on concatenation: the joint is at least as hard as either piece. -/
 axiom concat_ge_left : ∀ T1 T2, CircuitSize T1 ≤ CircuitSize (concat T1 T2)
