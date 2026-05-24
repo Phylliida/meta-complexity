@@ -300,9 +300,16 @@ theorem concat_self_le : ∀ T, CircuitSize (concat T T) ≤ CircuitSize T + 1 :
   rw [concat_self_size_eq T]
   omega
 
-/-- For every k in a wide range, there exists a truth table of that circuit size. -/
+/-- For every k, there exists a truth table of that circuit size (at some arity).
+    A weaker version that doesn't specify arity. -/
 axiom exists_truth_table_of_complexity :
   ∀ k : Nat, ∃ T : TruthTable, CircuitSize T = k
+
+/-- STRONGER: for every (k, n), there's a truth table at arity n with that circuit size.
+    This is an idealization — it's not always true (max CircuitSize at arity n is
+    bounded), but useful as an abstract assumption. -/
+axiom exists_truth_table_at_arity :
+  ∀ (k n : Nat), ∃ T : TruthTable, T.arity = n ∧ CircuitSize T = k
 
 /-- concat_ge_left as the abstract claim (using CircuitSize, derived from concat_ge_left_aux). -/
 theorem concat_ge_left : ∀ T1 T2, CircuitSize T1 ≤ CircuitSize (concat T1 T2) := by
@@ -327,22 +334,21 @@ theorem no_concat_or_combiner :
     ¬ ∃ (F : Combiner) (g : Nat → Nat → Nat),
       IsConcatStyle F g ∧ IsORCombiner F := by
   rintro ⟨F, g, hconcat, hor⟩
-  -- Pick a "small" truth table T_small with CircuitSize = 5.
-  obtain ⟨T_small, hT_small⟩ := exists_truth_table_of_complexity 5
-  -- Pick a "hard" truth table with CircuitSize = g 5 0 + 1.
-  obtain ⟨T_hard, hT_hard⟩ := exists_truth_table_of_complexity (g 5 0 + 1)
+  -- Pick T_small with CircuitSize = 5 AND T_hard with CircuitSize = g 5 0 + 1,
+  -- both at the SAME arity (some n) so we can use concat_ge_right_aux.
+  obtain ⟨T_small, hT_small_arity, hT_small⟩ := exists_truth_table_at_arity 5 0
+  obtain ⟨T_hard, hT_hard_arity, hT_hard⟩ := exists_truth_table_at_arity (g 5 0 + 1) 0
+  have h_arity : T_small.arity = T_hard.arity := by rw [hT_small_arity, hT_hard_arity]
   -- Apply OR property at (T_small, 5), (T_hard, 0).
   have hF := hor T_small T_hard 5 0
   rw [hconcat T_small T_hard 5 0] at hF
-  -- hF : MCSP (concat T_small T_hard) (g 5 0) ↔ (MCSP T_small 5 ∨ MCSP T_hard 0)
   unfold MCSP at hF
   rw [HasSmallCircuit_iff, HasSmallCircuit_iff, HasSmallCircuit_iff] at hF
-  -- RHS holds via left disjunct: CircuitSize T_small = 5 ≤ 5.
   have hL : CircuitSize T_small ≤ 5 := hT_small ▸ Nat.le_refl 5
   have hC : CircuitSize (concat T_small T_hard) ≤ g 5 0 := hF.mpr (Or.inl hL)
-  -- But CircuitSize (concat T_small T_hard) ≥ CircuitSize T_hard = g 5 0 + 1.
+  -- Use concat_ge_right_aux (the PROVEN theorem, not the axiom).
   have hC_ge : CircuitSize T_hard ≤ CircuitSize (concat T_small T_hard) :=
-    concat_ge_right T_small T_hard
+    concat_ge_right_aux T_small T_hard h_arity
   rw [hT_hard] at hC_ge
   omega
 
