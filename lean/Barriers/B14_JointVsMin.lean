@@ -216,6 +216,79 @@ theorem max_preserving_OR_gives_circuit_lower_bound
 axiom no_max_preserving_or_combiner_conjecture :
   ¬ ∃ F : Combiner, IsMaxPreserving F ∧ IsORCombiner F
 
+/-
+  PROVABLE GENERALIZATION: Any max-preserving F whose threshold is
+  bounded by a fixed function of (s_1, s_2) — not depending on T_1, T_2 —
+  fails. This strictly generalizes no_concat_or_combiner (which has g
+  depending only on s's by definition).
+
+  The key insight: it's not concatenation that kills F, but the
+  independence of g from T_1, T_2. Any F with input-independent
+  thresholds + max-preserving output fails.
+-/
+
+/-- F has a (T_1, T_2)-independent threshold: (F output).2 depends only
+    on (s_1, s_2), not on (T_1, T_2). This is a structural property
+    distinct from concat's specific output shape. -/
+def HasInputIndependentThreshold (F : Combiner) : Prop :=
+  ∃ g : Nat → Nat → Nat,
+    ∀ T1 T2 s1 s2,
+      (F (T1, s1) (T2, s2)).2 = g s1 s2
+
+/-- THEOREM (generalizes no_concat_or_combiner):
+    No F with input-independent threshold AND max-preserving output can
+    be an OR combiner.
+
+    Note: every concat-style F is automatically input-independent in
+    threshold (g depends only on s's) AND max-preserving (by concat_ge_right).
+    So this theorem implies no_concat_or_combiner. -/
+theorem no_threshold_independent_max_preserving_or_combiner :
+    ¬ ∃ F : Combiner,
+      HasInputIndependentThreshold F ∧
+      IsMaxPreserving F ∧
+      IsORCombiner F := by
+  rintro ⟨F, ⟨g, hg⟩, ⟨c, hMP⟩, hor⟩
+  -- Pick T_small with CircuitSize = 5.
+  obtain ⟨T_small, hT_small⟩ := exists_truth_table_of_complexity 5
+  -- Pick T_hard with CircuitSize = g 5 0 + c + 1.
+  -- This is > g 5 0 + c, which is the key.
+  obtain ⟨T_hard, hT_hard⟩ := exists_truth_table_of_complexity (g 5 0 + c + 1)
+  -- Apply OR property at (T_small, 5), (T_hard, 0).
+  have hF := hor T_small T_hard 5 0
+  unfold MCSP at hF
+  rw [HasSmallCircuit_iff, HasSmallCircuit_iff, HasSmallCircuit_iff] at hF
+  -- Left disjunct holds: T_small fits at threshold 5.
+  have hL : CircuitSize T_small ≤ 5 := hT_small ▸ Nat.le_refl 5
+  have hC : CircuitSize (F (T_small, 5) (T_hard, 0)).1 ≤
+            (F (T_small, 5) (T_hard, 0)).2 := hF.mpr (Or.inl hL)
+  -- The threshold is g 5 0 by independence.
+  rw [hg T_small T_hard 5 0] at hC
+  -- Max-preserving: CircuitSize T_hard ≤ CircuitSize (F output).1 + c.
+  have hMP_inst := hMP T_small T_hard 5 0
+  rw [hT_hard] at hMP_inst
+  -- Combining: g 5 0 + c + 1 ≤ CircuitSize (F output).1 + c ≤ g 5 0 + c.
+  omega
+
+/-- COROLLARY: no_concat_or_combiner follows from the generalization.
+
+    Every IsConcatStyle F is automatically max-preserving (by concat_ge_right)
+    and has input-independent threshold (by definition). -/
+theorem no_concat_or_combiner_via_generalization :
+    ¬ ∃ (F : Combiner) (g : Nat → Nat → Nat),
+      IsConcatStyle F g ∧ IsORCombiner F := by
+  rintro ⟨F, g, hconcat, hor⟩
+  apply no_threshold_independent_max_preserving_or_combiner
+  refine ⟨F, ?_, ?_, hor⟩
+  · -- Input-independent threshold
+    refine ⟨g, ?_⟩
+    intro T1 T2 s1 s2
+    rw [hconcat T1 T2 s1 s2]
+  · -- Max-preserving (with c = 0)
+    refine ⟨0, ?_⟩
+    intro T1 T2 s1 s2
+    rw [hconcat T1 T2 s1 s2]
+    simpa using concat_ge_right T1 T2
+
 end ConcatImpossibility
 
 -- Stronger interpretation: for SAT, an analogous "OR combiner" trivially
