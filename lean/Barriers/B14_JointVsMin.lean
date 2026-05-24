@@ -40,8 +40,8 @@ opaque PolyTime : Combiner → Prop
     membership equals the OR of inputs. -/
 def IsORCombiner (F : Combiner) : Prop :=
   ∀ T1 T2 : TruthTable, ∀ s1 s2 : Nat,
-    let (T_out, s_out) := F (T1, s1) (T2, s2)
-    MCSP T_out s_out ↔ (MCSP T1 s1 ∨ MCSP T2 s2)
+    MCSP (F (T1, s1) (T2, s2)).1 (F (T1, s1) (T2, s2)).2
+      ↔ (MCSP T1 s1 ∨ MCSP T2 s2)
 
 /-- The Joint-vs-Min Conjecture: no poly-time OR combiner exists for MCSP.
 
@@ -82,6 +82,79 @@ theorem sat_mcsp_or_tt_asymmetry :
     (∃ F : SATCombiner, PolyTimeSAT F ∧ IsSATORCombiner F)
     ∧ ¬ (∃ F : Combiner, PolyTime F ∧ IsORCombiner F) :=
   ⟨sat_has_or_combiner, joint_vs_min_conjecture⟩
+
+/-
+  PROVABLE SUB-RESULT: concatenation-style F's cannot be OR-combiners.
+
+  This is a real theorem (not just an axiom-stub). We prove that the most
+  natural construction — output (T_1 || T_2, g(s_1, s_2)) for some
+  poly-time g — provably fails for MCSP.
+
+  Setup: CircuitSize is axiomatized; concatenation bounds and existence
+  of truth tables with various complexities are axioms; from these we
+  derive impossibility for concatenation-style F.
+-/
+
+section ConcatImpossibility
+
+/-- The actual circuit size of a truth table. -/
+opaque CircuitSize : TruthTable → Nat
+
+/-- MCSP interpreted via CircuitSize: T has circuit ≤ s iff CircuitSize T ≤ s. -/
+axiom HasSmallCircuit_iff : ∀ T s, HasSmallCircuit T s ↔ CircuitSize T ≤ s
+
+/-- Truth-table concatenation. -/
+axiom concat : TruthTable → TruthTable → TruthTable
+
+/-- Lower bound on concatenation: the joint is at least as hard as either piece. -/
+axiom concat_ge_left : ∀ T1 T2, CircuitSize T1 ≤ CircuitSize (concat T1 T2)
+axiom concat_ge_right : ∀ T1 T2, CircuitSize T2 ≤ CircuitSize (concat T1 T2)
+
+/-- Upper bound on self-concatenation: doubling a truth table only adds a small constant. -/
+axiom concat_self_le : ∀ T, CircuitSize (concat T T) ≤ CircuitSize T + 1
+
+/-- For every k in a wide range, there exists a truth table of that circuit size. -/
+axiom exists_truth_table_of_complexity :
+  ∀ k : Nat, ∃ T : TruthTable, CircuitSize T = k
+
+/-- A "concatenation-style" OR combiner: F's truth-table output is always
+    the concatenation of inputs; only the threshold may depend on inputs. -/
+def IsConcatStyle (F : Combiner) (g : Nat → Nat → Nat) : Prop :=
+  ∀ T1 T2 s1 s2,
+    F (T1, s1) (T2, s2) = (concat T1 T2, g s1 s2)
+
+/-- THEOREM (provable): no concatenation-style F can be an OR combiner.
+
+    Proof idea: Fix some s_1, s_2 and pick T_small fitting at s_1 (so it's
+    MCSP-yes). Then for any "hard" T_hard with CircuitSize > s_2 (so it's
+    MCSP-no), OR is T. So MCSP(concat T_small T_hard, g(s_1, s_2)) = T,
+    forcing g(s_1, s_2) ≥ CircuitSize(concat T_small T_hard) ≥ CircuitSize(T_hard).
+    Vary T_hard to arbitrarily large complexity: g(s_1, s_2) ≥ K for every
+    K > s_2. But g(s_1, s_2) is a fixed natural number. Contradiction. -/
+theorem no_concat_or_combiner :
+    ¬ ∃ (F : Combiner) (g : Nat → Nat → Nat),
+      IsConcatStyle F g ∧ IsORCombiner F := by
+  rintro ⟨F, g, hconcat, hor⟩
+  -- Pick a "small" truth table T_small with CircuitSize = 5.
+  obtain ⟨T_small, hT_small⟩ := exists_truth_table_of_complexity 5
+  -- Pick a "hard" truth table with CircuitSize = g 5 0 + 1.
+  obtain ⟨T_hard, hT_hard⟩ := exists_truth_table_of_complexity (g 5 0 + 1)
+  -- Apply OR property at (T_small, 5), (T_hard, 0).
+  have hF := hor T_small T_hard 5 0
+  rw [hconcat T_small T_hard 5 0] at hF
+  -- hF : MCSP (concat T_small T_hard) (g 5 0) ↔ (MCSP T_small 5 ∨ MCSP T_hard 0)
+  unfold MCSP at hF
+  rw [HasSmallCircuit_iff, HasSmallCircuit_iff, HasSmallCircuit_iff] at hF
+  -- RHS holds via left disjunct: CircuitSize T_small = 5 ≤ 5.
+  have hL : CircuitSize T_small ≤ 5 := hT_small ▸ Nat.le_refl 5
+  have hC : CircuitSize (concat T_small T_hard) ≤ g 5 0 := hF.mpr (Or.inl hL)
+  -- But CircuitSize (concat T_small T_hard) ≥ CircuitSize T_hard = g 5 0 + 1.
+  have hC_ge : CircuitSize T_hard ≤ CircuitSize (concat T_small T_hard) :=
+    concat_ge_right T_small T_hard
+  rw [hT_hard] at hC_ge
+  omega
+
+end ConcatImpossibility
 
 -- Stronger interpretation: for SAT, an analogous "OR combiner" trivially
 -- exists (just OR the formulas with selector variables). The fact that
