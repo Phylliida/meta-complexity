@@ -289,6 +289,75 @@ theorem no_concat_or_combiner_via_generalization :
     rw [hconcat T1 T2 s1 s2]
     simpa using concat_ge_right T1 T2
 
+/-
+  ADAPTIVE-THRESHOLD CASE: sum-boundedness gives a lower-bound primitive.
+
+  The max-preserving theorem above gives a poly-time *upper* bound on
+  CircuitSize (via the OR-yes slice). If F is also sum-bounded, the
+  OR-no slice gives a complementary poly-time *lower* bound.
+
+  Combined, these give two-sided poly-time bounds on CircuitSize, which
+  is a non-trivial consequence (a partial Gap-MCSP algorithm with
+  potentially-large gap).
+-/
+
+/-- F is sum-bounded: output's CircuitSize is at most the sum of inputs' plus c. -/
+def IsSumBounded (F : Combiner) : Prop :=
+  ∃ c : Nat,
+    ∀ T1 T2 s1 s2,
+      CircuitSize (F (T1, s1) (T2, s2)).1 ≤ CircuitSize T1 + CircuitSize T2 + c
+
+/-- The "self-input" threshold: F applied to (T, T, 0, 0). -/
+def selfThreshold (F : Combiner) (T : TruthTable) : Nat :=
+  (F (T, 0) (T, 0)).2
+
+/-- PROVABLE: if F is sum-bounded and an OR combiner, then for any
+    non-trivial T (CircuitSize T ≥ 1), the selfThreshold gives a poly-time
+    LOWER bound on 2·CircuitSize T (up to additive c). -/
+theorem sum_bounded_OR_gives_circuit_upper_bound
+    {F : Combiner} (hSB : IsSumBounded F) (hor : IsORCombiner F) :
+    ∃ c : Nat, ∀ T : TruthTable, 1 ≤ CircuitSize T →
+      selfThreshold F T ≤ 2 * CircuitSize T + c := by
+  obtain ⟨c, hSB_c⟩ := hSB
+  refine ⟨c, fun T hT_nontrivial => ?_⟩
+  -- Apply OR property at (T, 0), (T, 0).
+  have hF := hor T T 0 0
+  unfold MCSP at hF
+  simp only [HasSmallCircuit_iff] at hF
+  -- RHS: CircuitSize T ≤ 0 ∨ CircuitSize T ≤ 0, which is False (since CircuitSize T ≥ 1).
+  have hRHS_false : ¬ (CircuitSize T ≤ 0 ∨ CircuitSize T ≤ 0) := by
+    intro hD; cases hD with
+    | inl h => omega
+    | inr h => omega
+  -- So LHS is False: CircuitSize T_out > F output.2.
+  have hLHS_false : ¬ CircuitSize (F (T, 0) (T, 0)).1 ≤ (F (T, 0) (T, 0)).2 :=
+    fun h => hRHS_false (hF.mp h)
+  have hLHS : (F (T, 0) (T, 0)).2 < CircuitSize (F (T, 0) (T, 0)).1 := by omega
+  -- Sum-bounded: CircuitSize T_out ≤ CircuitSize T + CircuitSize T + c = 2 CircuitSize T + c.
+  have hSB_inst := hSB_c T T 0 0
+  -- Combine: F output.2 < CircuitSize T_out ≤ 2 CircuitSize T + c.
+  unfold selfThreshold
+  omega
+
+/-- COMBINED CONSEQUENCE: max-preserving + sum-bounded + OR-combiner gives
+    a "loose" two-sided poly-time approximation of CircuitSize.
+
+    Specifically, there exist poly-time functions L (lower bound) and U
+    (upper bound) such that for non-trivial T: L(T) ≤ CircuitSize T ≤ U(T).
+    The gap U(T) - L(T) can be large (multiplicative factor 2 or worse), so
+    this isn't full Gap-MCSP ∈ P, but it's a non-trivial primitive. -/
+theorem combined_two_sided_approximation
+    {F : Combiner} (hMP : IsMaxPreserving F) (hSB : IsSumBounded F)
+    (hor : IsORCombiner F)
+    (T_small : TruthTable) (s_small : Nat)
+    (hMCSP_yes : CircuitSize T_small ≤ s_small) :
+    ∃ (c1 c2 : Nat),
+      (∀ T2 s2, CircuitSize T2 ≤ extractThreshold F T_small s_small T2 s2 + c1) ∧
+      (∀ T, 1 ≤ CircuitSize T → selfThreshold F T ≤ 2 * CircuitSize T + c2) := by
+  obtain ⟨c1, hc1⟩ := max_preserving_OR_gives_circuit_lower_bound hMP hor T_small s_small hMCSP_yes
+  obtain ⟨c2, hc2⟩ := sum_bounded_OR_gives_circuit_upper_bound hSB hor
+  exact ⟨c1, c2, hc1, hc2⟩
+
 end ConcatImpossibility
 
 -- Stronger interpretation: for SAT, an analogous "OR combiner" trivially
