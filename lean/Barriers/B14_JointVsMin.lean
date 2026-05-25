@@ -1220,4 +1220,110 @@ theorem or_combiner_iff_multi_combiner_exists :
 
 end MetaTheoremIteration
 
+/-
+  ===============================================================
+  XOR IMPOSSIBILITY: a different shape of adversarial combiner
+  ===============================================================
+
+  The concat-style combiners we've ruled out all give "joint CC" of inputs.
+  A natural adversarial alternative is XOR: F(T1, T2) = T1 ⊕ T2 pointwise.
+
+  XOR has a different structural problem: it's SELF-CANCELING. That is,
+  F(T, T) is the constant-false function regardless of T. This single fact
+  is enough to rule out ALL XOR-style combiners as OR-combiners, by a
+  clean case analysis on the threshold function g.
+-/
+
+section XorImpossibility
+
+/-- XOR of two truth tables: pointwise XOR of their bit functions. -/
+def xor_TT (T1 T2 : TruthTable) : TruthTable :=
+  { arity := max T1.arity T2.arity, fn := fun i => T1.fn i != T2.fn i }
+
+/-- XOR of a truth table with itself yields the constant-false function. -/
+theorem xor_TT_self_toBoolFn (T : TruthTable) :
+    (xor_TT T T).toBoolFn = fun _ => false := by
+  funext x
+  show (T.fn _ != T.fn _) = false
+  cases T.fn _ <;> rfl
+
+/-- Any truth table whose boolean function is constant-false has size ≤ 1. -/
+theorem const_false_TT_size_le_one (T : TruthTable)
+    (h : T.toBoolFn = fun _ => false) :
+    CircuitSize_aux T ≤ 1 := by
+  apply CircuitSize_aux_min
+  refine ⟨Barriers.B14.Circuits.Circuit.const false, ?_, ?_⟩
+  · rfl
+  · intro x
+    show false = T.toBoolFn x
+    rw [h]
+
+/-- XOR of T with itself has CircuitSize ≤ 1. -/
+theorem xor_TT_self_size_le_one (T : TruthTable) :
+    CircuitSize_aux (xor_TT T T) ≤ 1 :=
+  const_false_TT_size_le_one _ (xor_TT_self_toBoolFn T)
+
+/-- An XOR-style combiner: pointwise XOR of truth tables, arbitrary
+    threshold function g. -/
+def F_xor (g : Nat → Nat → Nat) : Combiner :=
+  fun a b => (xor_TT a.1 b.1, g a.2 b.2)
+
+/-- THEOREM: No XOR-style combiner is an OR-combiner, regardless of g.
+
+    Proof structure: F_xor(T, s)(T, s) outputs (constant_false_TT, g(s,s)).
+    The constant-false TT has CC ≤ 1 (a single `.const false` circuit).
+
+    Case 1: g(1, 1) ≥ 1. Then MCSP(const_false, g(1,1)) = TRUE.
+      OR-combiner ⟹ MCSP(parityTT 2, 1) = TRUE. But parityTT 2 has CC ≥ 2.
+
+    Case 2: g(1, 1) = 0. Then MCSP(const_false, 0) = FALSE (CC ≥ 1 > 0).
+      OR-combiner ⟹ MCSP(easy_TT, 1) = FALSE. But easy_TT has CC ≤ 1. -/
+theorem F_xor_not_or_combiner (g : Nat → Nat → Nat) :
+    ¬ IsORCombiner (F_xor g) := by
+  intro hor
+  -- Establish CC(parityTT 2) ≥ 2 from parityFn_circuit_size
+  have h_parity_high : 2 ≤ CircuitSize_aux (parityTT 2) := by
+    have hspec := CircuitSize_aux_spec (parityTT 2)
+    unfold TruthTable.computableInSize at hspec
+    rw [parityTT_toBoolFn] at hspec
+    obtain ⟨c, hcsize, hccomputes⟩ := hspec
+    exact Nat.le_trans (parityFn_circuit_size 2 c hccomputes) hcsize
+  by_cases hg : 1 ≤ g 1 1
+  · -- Case 1: g(1, 1) ≥ 1
+    have hF_yes : MCSP (F_xor g (parityTT 2, 1) (parityTT 2, 1)).1
+                        (F_xor g (parityTT 2, 1) (parityTT 2, 1)).2 := by
+      show CircuitSize_aux _ ≤ _
+      exact Nat.le_trans (xor_TT_self_size_le_one _) hg
+    have h_or := (hor (parityTT 2) (parityTT 2) 1 1).mp hF_yes
+    have h_parity_no : ¬ MCSP (parityTT 2) 1 := by
+      show ¬ CircuitSize_aux _ ≤ _
+      omega
+    cases h_or with
+    | inl h => exact h_parity_no h
+    | inr h => exact h_parity_no h
+  · -- Case 2: g(1, 1) = 0
+    have hg0 : g 1 1 = 0 := by omega
+    obtain ⟨T_easy, _, hT_easy⟩ := exists_simple_TT_at_arity 1
+    have h_easy_yes : MCSP T_easy 1 := hT_easy
+    have h_or_yes : MCSP T_easy 1 ∨ MCSP T_easy 1 := Or.inl h_easy_yes
+    have hF_yes : MCSP (F_xor g (T_easy, 1) (T_easy, 1)).1
+                        (F_xor g (T_easy, 1) (T_easy, 1)).2 :=
+      (hor T_easy T_easy 1 1).mpr h_or_yes
+    -- But F output threshold is g 1 1 = 0, and CC ≥ 1, so MCSP fails
+    have hF_no : ¬ MCSP (F_xor g (T_easy, 1) (T_easy, 1)).1
+                         (F_xor g (T_easy, 1) (T_easy, 1)).2 := by
+      show ¬ CircuitSize_aux _ ≤ _
+      simp [F_xor]
+      have hpos : 1 ≤ CircuitSize_aux (xor_TT T_easy T_easy) := by
+        unfold CircuitSize_aux
+        have hspec := @Nat.find_spec _ (Classical.decPred _)
+          (xor_TT T_easy T_easy).exists_computable
+        obtain ⟨c, _, _⟩ := hspec
+        have := Barriers.B14.Circuits.Circuit.size_pos c
+        omega
+      omega
+    exact hF_no hF_yes
+
+end XorImpossibility
+
 end Barriers.B14
