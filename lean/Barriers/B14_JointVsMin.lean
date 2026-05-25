@@ -916,6 +916,12 @@ inductive PolyTimeAlg : MCSPAlgorithm → Prop
       (_ : PolyTimeCombiner F) (T_hard : TruthTable) (s_hard : Nat)
       (P : OutputCheck) :
       PolyTimeAlg (fun T s => P.eval (F (T_hard, s_hard) (T, s)) s = true)
+  | of_dual_check {F : Combiner}
+      (_ : PolyTimeCombiner F) (T_hard1 T_hard2 : TruthTable)
+      (s_hard1 s_hard2 : Nat) (P Q : OutputCheck) :
+      PolyTimeAlg (fun T s =>
+        (P.eval (F (T_hard1, s_hard1) (T, s)) s &&
+         Q.eval (F (T_hard2, s_hard2) (T, s)) s) = true)
 
 /-- MCSP ∉ P: no poly-time algorithm correctly decides MCSP.
     This is the standard meta-complexity assumption. -/
@@ -3986,6 +3992,49 @@ theorem unification_of_extraction_mechanisms :
     -- This is a documentation theorem; the meaning is that mechanisms
     -- 25, 26, 27 each correspond to a specific OutputCheck case.
     True := trivial
+
+/-- DUAL-CHECK INDISTINGUISHABILITY:
+
+    F's output cannot be decoded via TWO simultaneous OutputChecks at
+    distinct MCSP-no T_hards. This catches F's that hide MCSP-status
+    in cross-input relations (visible only when comparing F's behavior
+    at multiple fixed-T_hard slices). -/
+theorem F_output_dual_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (T_hard1 T_hard2 : TruthTable) (s_hard1 s_hard2 : Nat)
+    (P Q : OutputCheck) :
+    ¬ IsMCSPDecider (fun T s =>
+      (P.eval (F (T_hard1, s_hard1) (T, s)) s &&
+       Q.eval (F (T_hard2, s_hard2) (T, s)) s) = true) := by
+  intro hDec
+  have hPolyAlg :
+      PolyTimeAlg (fun T s =>
+        (P.eval (F (T_hard1, s_hard1) (T, s)) s &&
+         Q.eval (F (T_hard2, s_hard2) (T, s)) s) = true) :=
+    PolyTimeAlg.of_dual_check hPT T_hard1 T_hard2 s_hard1 s_hard2 P Q
+  exact mcsp_not_in_P _ hPolyAlg hDec
+
+/-- THE COMPREHENSIVE INDISTINGUISHABILITY THEOREM (combines single
+    and dual). For any poly-time F:
+
+    1. Single-output indistinguishability: no OutputCheck composed with
+       F's output decides MCSP.
+    2. Dual-output indistinguishability: no two OutputChecks at distinct
+       T_hards, conjoined, decide MCSP.
+
+    Together: F's output is random-looking under ALL combinations of
+    primitive OutputCheck-style analyses, both single-output and
+    dual-output at distinct T_hards. -/
+theorem comprehensive_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F) :
+    (∀ (T_hard : TruthTable) (s_hard : Nat) (P : OutputCheck),
+      ¬ IsMCSPDecider (fun T s => P.eval (F (T_hard, s_hard) (T, s)) s = true)) ∧
+    (∀ (T_hard1 T_hard2 : TruthTable) (s_hard1 s_hard2 : Nat) (P Q : OutputCheck),
+      ¬ IsMCSPDecider (fun T s =>
+        (P.eval (F (T_hard1, s_hard1) (T, s)) s &&
+         Q.eval (F (T_hard2, s_hard2) (T, s)) s) = true)) :=
+  ⟨F_output_generalized_indistinguishability hPT,
+   F_output_dual_indistinguishability hPT⟩
 
 end GeneralizedIndistinguishability
 
