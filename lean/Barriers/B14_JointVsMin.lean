@@ -780,35 +780,64 @@ def IsMCSPDecider (A : MCSPAlgorithm) : Prop :=
 
 /-- Inductive class of poly-time-decidable predicates on F's output.
 
-    Captures the structural patterns we've been using in our impossibility
-    mechanisms (threshold checks, arity checks, fn checks) as a closed,
-    boolean-algebra-extending data type.
+    Captures structural patterns from impossibility mechanisms (threshold,
+    arity, fn-checks) plus bounded quantification, equality, count
+    predicates, and full boolean closure.
 
     Each constructor produces an OutputCheck representing some poly-time
     boolean predicate of (TruthTable × Nat).
 -/
 inductive OutputCheck : Type
+  -- Constants
   | const_true : OutputCheck
   | const_false : OutputCheck
+  -- Arity primitives
   | arity_le (n : Nat) : OutputCheck
   | arity_le_s_plus (offset : Nat) : OutputCheck
+  | arity_eq (n : Nat) : OutputCheck
+  -- Threshold primitives
   | threshold_le (n : Nat) : OutputCheck
   | threshold_ge (n : Nat) : OutputCheck
+  | threshold_eq (n : Nat) : OutputCheck
+  -- Single fn-position primitive
   | fn_eq (k : Nat) (b : Bool) : OutputCheck
+  -- Bounded quantification over fn positions
+  | fn_all_below (n : Nat) (b : Bool) : OutputCheck
+  | fn_any_below (n : Nat) (b : Bool) : OutputCheck
+  -- Bounded count
+  | fn_count_eq_below (n k : Nat) : OutputCheck
+  -- Boolean closure
   | and_op : OutputCheck → OutputCheck → OutputCheck
   | or_op : OutputCheck → OutputCheck → OutputCheck
   | not_op : OutputCheck → OutputCheck
+
+/-- Count of `true` values of f in [0, n). -/
+def countTrueBelow (f : Nat → Bool) : Nat → Nat
+  | 0 => 0
+  | k + 1 => (if f k then 1 else 0) + countTrueBelow f k
 
 /-- Evaluate an OutputCheck. The argument `s` is the MCSP-threshold of the
     overall algorithm's input, used by `arity_le_s_plus`. -/
 def OutputCheck.eval : OutputCheck → (TruthTable × Nat) → Nat → Bool
   | .const_true, _, _ => true
   | .const_false, _, _ => false
+  -- Arity
   | .arity_le n, o, _ => decide (o.1.arity ≤ n)
   | .arity_le_s_plus offset, o, s => decide (o.1.arity ≤ s + offset)
+  | .arity_eq n, o, _ => decide (o.1.arity = n)
+  -- Threshold
   | .threshold_le n, o, _ => decide (o.2 ≤ n)
   | .threshold_ge n, o, _ => decide (n ≤ o.2)
+  | .threshold_eq n, o, _ => decide (o.2 = n)
+  -- Fn primitives
   | .fn_eq k b, o, _ => decide (o.1.fn k = b)
+  | .fn_all_below n b, o, _ =>
+      (List.range n).all (fun k => decide (o.1.fn k = b))
+  | .fn_any_below n b, o, _ =>
+      (List.range n).any (fun k => decide (o.1.fn k = b))
+  | .fn_count_eq_below n k, o, _ =>
+      decide (countTrueBelow o.1.fn n = k)
+  -- Boolean closure
   | .and_op p q, o, s => p.eval o s && q.eval o s
   | .or_op p q, o, s => p.eval o s || q.eval o s
   | .not_op p, o, s => !(p.eval o s)
