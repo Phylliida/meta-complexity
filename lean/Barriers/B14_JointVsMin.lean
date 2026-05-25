@@ -802,6 +802,9 @@ inductive PolyTimeAlg : MCSPAlgorithm → Prop
       (hA : PolyTimeAlg A) (_ : PolyTimeCombiner F) :
       PolyTimeAlg (fun T s =>
         A (F (T, s) (T, s)).1 (F (T, s) (T, s)).2)
+  | of_threshold_check {F : Combiner}
+      (_ : PolyTimeCombiner F) (T_hard : TruthTable) (s_hard : Nat) (K : Nat) :
+      PolyTimeAlg (fun T s => K ≤ (F (T_hard, s_hard) (T, s)).2)
 
 /-- MCSP ∉ P: no poly-time algorithm correctly decides MCSP.
     This is the standard meta-complexity assumption. -/
@@ -3330,20 +3333,67 @@ theorem F_classical_genuinely_unbounded_not_iterated_bounded_at_T_hard
     omega
   omega
 
-/-- KEY THEOREM (conjectural): F_classical_genuinely_unbounded is also
-    not poly-time. But here, the proof must invoke
-    no_polytime_unbounded_or_combiner_conjecture — none of our specific
-    structural mechanisms catches it.
+/-- F has "MCSP-threshold-indicator at (T_hard, s_hard, K)": its output's
+    threshold component .2 ≥ K is a perfect indicator of MCSP T s.
 
-    This demonstrates: the conjecture is the FRONTIER. The 24 structural
-    mechanisms catch many adversarial constructions, but some — like
-    this one — slip through and require the conjecture itself. -/
+    This is the 25th impossibility mechanism. It catches F's that encode
+    MCSP-status in the threshold component rather than the truth table. -/
+def HasMcspThresholdIndicator (F : Combiner)
+    (T_hard : TruthTable) (s_hard : Nat) (K : Nat) : Prop :=
+  ∀ T s, MCSP T s ↔ K ≤ (F (T_hard, s_hard) (T, s)).2
+
+/-- IMPOSSIBILITY: no poly-time F can have a threshold-indicator —
+    that would give a poly-time MCSP decider.
+
+    Uses the new of_threshold_check constructor (defensible: F poly-time
+    means F's threshold output is poly-time computable; comparing to a
+    fixed constant is trivial). -/
+theorem no_polytime_threshold_indicator_or_combiner
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (T_hard : TruthTable) (s_hard : Nat) (K : Nat)
+    (hIndicator : HasMcspThresholdIndicator F T_hard s_hard K) :
+    False := by
+  have hPolyAlg : PolyTimeAlg (fun T s => K ≤ (F (T_hard, s_hard) (T, s)).2) :=
+    PolyTimeAlg.of_threshold_check hPT T_hard s_hard K
+  have hDec : IsMCSPDecider (fun T s => K ≤ (F (T_hard, s_hard) (T, s)).2) := by
+    intro T s
+    show K ≤ (F (T_hard, s_hard) (T, s)).2 ↔ HasSmallCircuit T s
+    exact (hIndicator T s).symm
+  exact mcsp_not_in_P _ hPolyAlg hDec
+
+/-- F_classical_genuinely_unbounded HAS the threshold-indicator property
+    at T_hard = parityTT 2, s_hard = 1, K = 1:
+    - If OR (i.e., MCSP T s since T_hard is MCSP-no): threshold = CC(parityTT n) ≥ 1
+    - If not OR: threshold = 0, fails 1 ≤ 0. -/
+theorem F_classical_genuinely_unbounded_has_threshold_indicator :
+    HasMcspThresholdIndicator F_classical_genuinely_unbounded (parityTT 2) 1 1 := by
+  intro T s
+  unfold F_classical_genuinely_unbounded
+  by_cases h : MCSP (parityTT 2) 1 ∨ MCSP T s
+  · simp [h]
+    -- F output.2 = CC parityTT (CC parityTT 2 + CC T) ≥ 1
+    constructor
+    · intro _
+      exact CircuitSize_aux_pos _
+    · intro _
+      cases h with
+      | inl hcontra => exact absurd hcontra parityTT_2_mcsp_no_at_1
+      | inr hr => exact hr
+  · simp [h]
+    -- F output.2 = 0. Goal reduces to ¬ MCSP T s (since 1 ≤ 0 is FALSE)
+    intro hT
+    exact h (Or.inr hT)
+
+/-- KEY THEOREM: F_classical_genuinely_unbounded is NOT poly-time-combiner —
+    CONCRETE proof using the new threshold-indicator mechanism (#25),
+    NO LONGER needing the joint-vs-min conjecture.
+
+    The mechanism CATCHES the genuinely unbounded construction. -/
 theorem F_classical_genuinely_unbounded_not_polytime_combiner :
     ¬ PolyTimeCombiner F_classical_genuinely_unbounded := by
   intro hPT
-  exact no_polytime_unbounded_or_combiner_conjecture
-    ⟨F_classical_genuinely_unbounded, hPT,
-     F_classical_genuinely_unbounded_is_or_combiner⟩
+  exact no_polytime_threshold_indicator_or_combiner hPT (parityTT 2) 1 1
+    F_classical_genuinely_unbounded_has_threshold_indicator
 
 /-- THE FULL TRIPTYCH:
 
