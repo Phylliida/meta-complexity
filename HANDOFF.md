@@ -226,6 +226,70 @@ Each is either an open problem in complexity theory or the standard hypothesis u
 - `max_preserving_or_combiner_not_tight` (under conjecture)
 - `polytime_or_combiner_structure` (combined)
 
+## Extended impossibility taxonomy (post-literature-pass session)
+
+After the literature pass, we substantially extended the impossibility framework
+with a number of new structural theorems. The current taxonomy includes 8 distinct
+structural mechanisms ruling out OR-combiners:
+
+### The 8 impossibility classes
+
+| # | Class | Mechanism | Theorem |
+|---|---|---|---|
+| 1 | Concat-style (any g) | joint-CC > min-CC | `no_concat_or_combiner` |
+| 2 | Max-preserving + threshold-indep | structural | `no_threshold_independent_max_preserving_or_combiner` |
+| 3 | Bounded output + poly-time | MCSP ∈ P contradiction | `no_polytime_bounded_or_combiner` |
+| 4 | XOR-style (any g) | self-cancellation | `F_xor_not_or_combiner` |
+| 5 | Pass-through at MCSP-yes | output varies wrong way | `no_passthrough_or_combiner` |
+| 6 | Constancy-in-second at MCSP-no | output constant wrong way | `no_mcsp_constant_in_second_or_combiner` |
+| 7 | Constancy-in-first at MCSP-no | symmetric dual | `no_mcsp_constant_in_first_or_combiner` |
+| 8 | Tight + max-preserving | (under Gap-MCSP conjecture) | `no_max_preserving_tight_or_combiner` |
+
+### The central characterization
+
+**`or_combiner_characterization`** — the key structural fact:
+
+> For any OR-combiner F and fixed first arg (T_first, s_first):
+> - If T_first is MCSP-YES: F's output MCSP is CONSTANTLY TRUE in second arg.
+> - If T_first is MCSP-NO: F's output MCSP MIRRORS the second arg's MCSP exactly.
+
+This gives a clean dichotomy explaining why so many adversarial F's fail. Pass-through
+(output varies at MCSP-yes) and constancy (output constant at MCSP-no) are dual failure
+modes — they're forbidden in opposite cells of this characterization.
+
+### The iteration meta-theorem
+
+**`iterateF_isMultiORCombiner`** — if F is a 2-input OR-combiner, then for every
+k ≥ 0, the iteration `iterateF F k` is a (k+1)-input OR-combiner.
+
+Plus **`or_combiner_iff_multi_combiner_exists`** — clean equivalence: 2-input OR-combiner
+exists ⟺ n-input OR-combiner exists for every n.
+
+Plus **`no_or_combiner_via_any_arity`** — meta-corollary: impossibility at ANY specific
+arity k+1 implies 2-input impossibility. Gives flexibility in proof targeting.
+
+### Adversarial F's explicitly ruled out
+
+`ruled_out_combiners_list` packages these:
+- `F_bit_or` (pointwise bitwise OR)
+- `F_bit_and` (pointwise bitwise AND)
+- `F_xor g` for any g (pointwise XOR with any threshold function)
+- `F_concat_max`, `F_concat_sum`, `F_concat_huge`, `F_concat_zero`
+- `F_proj_first` (ignores second input)
+- `F_proj_second` (ignores first input)
+- `F_const T_out s_out` for any T_out, s_out (constant output)
+
+### Unified structure theorems
+
+- **`or_combiner_structure_unconditional`** — 5 unconditional constraints (no poly-time needed)
+- **`polytime_or_combiner_structure_strong`** — 6 constraints (with poly-time)
+- **`ruled_out_combiners_list`** — concrete adversarial checklist
+
+The "shape" of any hypothetical poly-time OR-combiner is now characterized by a tight set
+of mutually-compatible structural constraints. Each new impossibility narrows the
+adversarial space; the remaining candidates would have to be either randomized (excluded
+by deterministic hypothesis) or use MCSP-oracle-like access (excluded by poly-time).
+
 ### Build instructions
 
 ```bash
