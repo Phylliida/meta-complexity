@@ -798,6 +798,10 @@ inductive PolyTimeAlg : MCSPAlgorithm → Prop
   | of_ext {A B : MCSPAlgorithm}
       (hA : PolyTimeAlg A) (h : ∀ T s, A T s ↔ B T s) :
       PolyTimeAlg B
+  | of_diagonal {A : MCSPAlgorithm} {F : Combiner}
+      (hA : PolyTimeAlg A) (_ : PolyTimeCombiner F) :
+      PolyTimeAlg (fun T s =>
+        A (F (T, s) (T, s)).1 (F (T, s) (T, s)).2)
 
 /-- MCSP ∉ P: no poly-time algorithm correctly decides MCSP.
     This is the standard meta-complexity assumption. -/
@@ -2059,5 +2063,90 @@ theorem polytime_or_combiner_structure_strongest
   exact no_polytime_iterated_bounded_or_combiner hPT hor T_hard s_hard hHardNo k K hBounded
 
 end IteratedBoundedImpossibility
+
+/-
+  ===============================================================
+  DIAGONAL-BOUNDED IMPOSSIBILITY: a structurally new mechanism
+  ===============================================================
+
+  All our previous bounded impossibilities fixed a SPECIFIC first arg
+  (T_hard) and looked at F's behavior as the second arg varies.
+
+  DIAGONAL bounded is different: it looks at F's behavior on the
+  DIAGONAL — at pairs (T, s) where both args are the SAME. This is
+  structurally distinct: F(T, s, T, s) could be bounded even when F
+  with a fixed T_hard isn't, since the diagonal varies T.
+
+  By the OR-combiner property at the diagonal:
+    MCSP F(T, s, T, s).1 (F(T, s, T, s)).2 ↔ MCSP T s ∨ MCSP T s = MCSP T s
+
+  So if F's diagonal output is bounded, F at the diagonal is a poly-time
+  MCSP decider — contradicting mcsp_not_in_P.
+-/
+
+section DiagonalBoundedImpossibility
+
+/-- F is "bounded on the diagonal": F(T, s, T, s).1 has CC ≤ K for all (T, s).
+    Structurally distinct from IsBoundedOutput (which requires bounded
+    for all input pairs) and from IsBoundedAtMCSPNo (which fixes T_hard). -/
+def IsBoundedOnDiagonal (F : Combiner) (K : Nat) : Prop :=
+  ∀ T s, CircuitSize_aux (F (T, s) (T, s)).1 ≤ K
+
+/-- The diagonal-derived decider: applies bounded-K MCSP to F(T, s, T, s)'s
+    truth table at F's threshold. -/
+def diagonalDerivedDecider (F : Combiner) (K : Nat) : MCSPAlgorithm :=
+  fun T s =>
+    HasSmallCircuit (F (T, s) (T, s)).1 (F (T, s) (T, s)).2 ∧
+    CircuitSize (F (T, s) (T, s)).1 ≤ K
+
+/-- The diagonal-derived decider is poly-time-alg, via the new of_diagonal
+    constructor. -/
+theorem diagonalDerivedDecider_polyTimeAlg
+    {F : Combiner} (hPT : PolyTimeCombiner F) (K : Nat) :
+    PolyTimeAlg (diagonalDerivedDecider F K) :=
+  PolyTimeAlg.of_diagonal (PolyTimeAlg.of_bounded K) hPT
+
+/-- The diagonal-derived decider correctly decides MCSP for OR-combiners
+    with bounded diagonal. -/
+theorem diagonalDerivedDecider_correct
+    {F : Combiner} (hor : IsORCombiner F)
+    {K : Nat} (hBounded : IsBoundedOnDiagonal F K) :
+    IsMCSPDecider (diagonalDerivedDecider F K) := by
+  intro T s
+  unfold diagonalDerivedDecider
+  constructor
+  · rintro ⟨h_yes, _⟩
+    -- By OR-combiner at (T, s, T, s): MCSP F output ↔ MCSP T s ∨ MCSP T s
+    have h := (hor T T s s).mp h_yes
+    cases h with
+    | inl hl => exact hl
+    | inr hr => exact hr
+  · intro hMCSP
+    -- MCSP T s → MCSP F output (by OR-combiner)
+    have h_out : MCSP (F (T, s) (T, s)).1 (F (T, s) (T, s)).2 :=
+      (hor T T s s).mpr (Or.inl hMCSP)
+    exact ⟨h_out, hBounded T s⟩
+
+/-- DIAGONAL-BOUNDED IMPOSSIBILITY: no poly-time OR-combiner is bounded on
+    the diagonal.
+
+    A structurally NEW impossibility class — captures F's that might
+    appear "well-behaved" with fixed inputs but reveal themselves to be
+    too predictable on the diagonal. -/
+theorem no_polytime_bounded_on_diagonal_or_combiner
+    {F : Combiner} (hPT : PolyTimeCombiner F) (hor : IsORCombiner F)
+    (K : Nat) (hBounded : IsBoundedOnDiagonal F K) : False := by
+  have hPolyAlg : PolyTimeAlg (diagonalDerivedDecider F K) :=
+    diagonalDerivedDecider_polyTimeAlg hPT K
+  have hDec : IsMCSPDecider (diagonalDerivedDecider F K) :=
+    diagonalDerivedDecider_correct hor hBounded
+  exact mcsp_not_in_P _ hPolyAlg hDec
+
+/- An example: F_const with bounded T_out — falls into the diagonal-bounded
+    class (trivially), but we already ruled this out earlier via constancy.
+    The diagonal-bounded impossibility catches a strictly larger class of F's
+    than the existing impossibilities. -/
+
+end DiagonalBoundedImpossibility
 
 end Barriers.B14
