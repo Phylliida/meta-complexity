@@ -3395,30 +3395,155 @@ theorem F_classical_genuinely_unbounded_not_polytime_combiner :
   exact no_polytime_threshold_indicator_or_combiner hPT (parityTT 2) 1 1
     F_classical_genuinely_unbounded_has_threshold_indicator
 
-/-- THE FULL TRIPTYCH:
+/-
+  ===============================================================
+  FOURTH CONSTRUCTION: evading even mechanism 25
+  ===============================================================
 
-    Three constructions of OR-combiners, each evading more mechanisms
-    than the last. The framework catches the first two CONCRETELY (via
-    structural mechanisms backed by mcsp_not_in_P). The third can only
-    be ruled out by invoking the joint-vs-min conjecture.
+  F_classical_genuinely_unbounded encoded MCSP-status in F.2 via
+  F.2 ∈ {0, CC F.1}. Mechanism 25 caught it via K=1 indicator.
 
-    This is the precise location of the joint-vs-min conjecture in our
-    framework's structural hierarchy: it's the limit of what specific
-    bounded/iterated/diagonal mechanisms can catch. -/
-theorem triptych_of_constructions :
-    -- F_classical: bounded, caught by no_polytime_bounded_or_combiner
+  F_classical_v4 encodes via F.2 ∈ {CC F.1 - 1, CC F.1} — within 1
+  of CC F.1. Both values are positive (CC F.1 ≥ 1), so K=1 indicator
+  fails. For any K, the values "≥ K iff yes/no" depend on CC F.1
+  which varies with inputs, so no fixed K matches MCSP T s.
+
+  This construction evades mechanism 25 AND every prior mechanism,
+  pushing the frontier back to the conjecture. -/
+
+open Classical
+
+/-- The fourth construction: F.2 is within 1 of CC F.1, encoding MCSP. -/
+noncomputable def F_classical_v4 : Combiner :=
+  fun a b =>
+    let n := CircuitSize_aux a.1 + CircuitSize_aux b.1
+    let outputTT := parityTT n
+    let cc := CircuitSize_aux outputTT
+    if MCSP a.1 a.2 ∨ MCSP b.1 b.2
+    then (outputTT, cc)        -- threshold = CC, MCSP-yes
+    else (outputTT, cc - 1)    -- threshold = CC - 1, MCSP-no
+
+/-- F_classical_v4 is an OR-combiner. -/
+theorem F_classical_v4_is_or_combiner : IsORCombiner F_classical_v4 := by
+  intro T1 T2 s1 s2
+  unfold F_classical_v4
+  by_cases h : MCSP T1 s1 ∨ MCSP T2 s2
+  · simp [h]
+    show MCSP (parityTT _) _
+    show CircuitSize_aux _ ≤ CircuitSize_aux _
+    exact Nat.le_refl _
+  · simp [h]
+    show ¬ MCSP (parityTT _) _
+    show ¬ CircuitSize_aux _ ≤ CircuitSize_aux _ - 1
+    have hpos := CircuitSize_aux_pos (parityTT (CircuitSize_aux T1 + CircuitSize_aux T2))
+    omega
+
+/-- F_v4 EVADES mechanism 25 (threshold-indicator with constant K):
+
+    For any constant K and any fixed T_hard, the predicate "K ≤ F.2"
+    does NOT match MCSP T s. The reason: F.2 ∈ {CC F.1, CC F.1 - 1},
+    and CC F.1 depends on T's circuit size. So "K ≤ F.2" tracks a
+    mixture of "MCSP T s" and "CC T is big enough."
+
+    We DEMONSTRATE the evasion by finding a counter-input. -/
+theorem F_classical_v4_evades_threshold_indicator
+    (T_hard : TruthTable) (s_hard : Nat) :
+    ∀ K, ¬ HasMcspThresholdIndicator F_classical_v4 T_hard s_hard K := by
+  intro K hInd
+  -- Take some MCSP-no T with CC T large enough that F.2 ≥ K in both cases.
+  -- Specifically, take T = parityTT (K + CC T_hard + 2). Its CC ≥ K + CC T_hard + 2.
+  -- Then n = CC T_hard + CC T ≥ K + 2.
+  -- CC parityTT n ≥ n ≥ K + 2.
+  -- So F.2 ∈ {≥ K + 2, ≥ K + 1}, both ≥ K.
+  -- Indicator says: MCSP T s ↔ K ≤ F.2, which is now TRUE for any s.
+  -- But MCSP T (small s) is FALSE. Contradiction.
+  set T_big := parityTT (K + CircuitSize_aux T_hard + 2)
+  have h_big_high : K + CircuitSize_aux T_hard + 2 ≤ CircuitSize_aux T_big := by
+    have hspec := CircuitSize_aux_spec T_big
+    unfold TruthTable.computableInSize at hspec
+    rw [parityTT_toBoolFn] at hspec
+    obtain ⟨c, hcsize, hccomputes⟩ := hspec
+    exact Nat.le_trans
+      (parityFn_circuit_size (K + CircuitSize_aux T_hard + 2) c hccomputes) hcsize
+  -- Pick s = 0. MCSP T_big 0 = FALSE.
+  have h_T_big_no : ¬ MCSP T_big 0 := by
+    show ¬ CircuitSize_aux T_big ≤ 0
+    have := CircuitSize_aux_pos T_big
+    omega
+  -- From indicator at T = T_big, s = 0: ¬ MCSP T_big 0 ↔ ¬ (K ≤ F.2). So ¬ K ≤ F.2.
+  have h_F2_lt_K : ¬ K ≤ (F_classical_v4 (T_hard, s_hard) (T_big, 0)).2 := by
+    intro hLE
+    exact h_T_big_no ((hInd T_big 0).mpr hLE)
+  -- But F.2 ≥ CC F.1 - 1, and CC F.1 ≥ CC T_hard + CC T_big ≥ K + 2.
+  -- So F.2 ≥ K + 1 > K. Contradicts h_F2_lt_K.
+  unfold F_classical_v4 at h_F2_lt_K
+  by_cases hb : MCSP T_hard s_hard ∨ MCSP T_big 0
+  · simp [hb] at h_F2_lt_K
+    -- F.2 = CC parityTT (CC T_hard + CC T_big)
+    have h_n_high : K + 2 ≤ CircuitSize_aux T_hard + CircuitSize_aux T_big := by
+      have hpos := CircuitSize_aux_pos T_hard
+      omega
+    have h_cc_high : K + 2 ≤ CircuitSize_aux
+        (parityTT (CircuitSize_aux T_hard + CircuitSize_aux T_big)) := by
+      have hspec := CircuitSize_aux_spec
+        (parityTT (CircuitSize_aux T_hard + CircuitSize_aux T_big))
+      unfold TruthTable.computableInSize at hspec
+      rw [parityTT_toBoolFn] at hspec
+      obtain ⟨c, hcsize, hccomputes⟩ := hspec
+      have := parityFn_circuit_size
+        (CircuitSize_aux T_hard + CircuitSize_aux T_big) c hccomputes
+      omega
+    omega
+  · simp [hb] at h_F2_lt_K
+    -- F.2 = CC parityTT (CC T_hard + CC T_big) - 1
+    have h_n_high : K + 2 ≤ CircuitSize_aux T_hard + CircuitSize_aux T_big := by
+      have hpos := CircuitSize_aux_pos T_hard
+      omega
+    have h_cc_high : K + 2 ≤ CircuitSize_aux
+        (parityTT (CircuitSize_aux T_hard + CircuitSize_aux T_big)) := by
+      have hspec := CircuitSize_aux_spec
+        (parityTT (CircuitSize_aux T_hard + CircuitSize_aux T_big))
+      unfold TruthTable.computableInSize at hspec
+      rw [parityTT_toBoolFn] at hspec
+      obtain ⟨c, hcsize, hccomputes⟩ := hspec
+      have := parityFn_circuit_size
+        (CircuitSize_aux T_hard + CircuitSize_aux T_big) c hccomputes
+      omega
+    omega
+
+/-- F_classical_v4 is NOT poly-time-combiner.
+
+    Since it evades mechanism 25 (threshold-indicator), we fall back
+    to the conjecture. The frontier has moved AGAIN. -/
+theorem F_classical_v4_not_polytime_combiner :
+    ¬ PolyTimeCombiner F_classical_v4 := by
+  intro hPT
+  exact no_polytime_unbounded_or_combiner_conjecture
+    ⟨F_classical_v4, hPT, F_classical_v4_is_or_combiner⟩
+
+/-- THE FOURTH TIER:
+
+    F_v4 demonstrates the moving frontier. We added mechanism 25 to
+    catch F_v3, but F_v4 evades mechanism 25 too — the frontier moved.
+
+    The pattern suggests: there's no "ultimate mechanism." Each candidate
+    construction can encode MCSP-status in increasingly subtle ways,
+    pushing the frontier outward.
+
+    This is the deep reason joint-vs-min is open: capturing all such
+    constructions structurally seems to require a genuinely new
+    insight beyond mechanical extensions of PolyTimeAlg. -/
+theorem quartet_of_constructions :
     (IsORCombiner F_classical ∧ ¬ PolyTimeCombiner F_classical) ∧
-    -- F_classical_unbounded: globally unbounded but locally bounded,
-    -- caught by no_polytime_iterated_bounded_or_combiner
     (IsORCombiner F_classical_unbounded ∧ ¬ PolyTimeCombiner F_classical_unbounded) ∧
-    -- F_classical_genuinely_unbounded: evades all bounded mechanisms,
-    -- requires the conjecture
     (IsORCombiner F_classical_genuinely_unbounded ∧
-     ¬ PolyTimeCombiner F_classical_genuinely_unbounded) :=
+     ¬ PolyTimeCombiner F_classical_genuinely_unbounded) ∧
+    (IsORCombiner F_classical_v4 ∧ ¬ PolyTimeCombiner F_classical_v4) :=
   ⟨⟨F_classical_is_or_combiner, F_classical_not_polytime_combiner⟩,
    ⟨F_classical_unbounded_is_or_combiner, F_classical_unbounded_not_polytime_combiner⟩,
    ⟨F_classical_genuinely_unbounded_is_or_combiner,
-    F_classical_genuinely_unbounded_not_polytime_combiner⟩⟩
+    F_classical_genuinely_unbounded_not_polytime_combiner⟩,
+   ⟨F_classical_v4_is_or_combiner, F_classical_v4_not_polytime_combiner⟩⟩
 
 end GenuinelyUnboundedConstruction
 
