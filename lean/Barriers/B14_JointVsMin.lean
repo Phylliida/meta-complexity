@@ -2284,4 +2284,87 @@ theorem no_independent_of_first_truth_table_or_combiner
 
 end PartialIndependenceImpossibility
 
+/-
+  ===============================================================
+  OUTPUT-BLINDNESS IMPOSSIBILITIES: MCSP-output blind to one
+  type of input variation
+  ===============================================================
+
+  Previously we had impossibilities for F's output's MCSP being constant
+  in one arg (fixed the other arg completely). And impossibilities for
+  F's output being EQUAL (not just MCSP-equal) when one dimension varies.
+
+  Now: F's output's MCSP is constant when varying BOTH thresholds (with
+  truth tables fixed), or when varying BOTH truth tables (with thresholds
+  fixed). These are structurally distinct from prior mechanisms.
+-/
+
+section OutputBlindnessImpossibility
+
+/-- F's MCSP-output is blind to threshold variation: invariant under
+    changes to BOTH s1 and s2, with truth tables T1, T2 fixed. -/
+def McspOutputThresholdBlind (F : Combiner) : Prop :=
+  ∀ T1 T2 s1 s1' s2 s2',
+    MCSP (F (T1, s1) (T2, s2)).1 (F (T1, s1) (T2, s2)).2 ↔
+    MCSP (F (T1, s1') (T2, s2')).1 (F (T1, s1') (T2, s2')).2
+
+/-- F's MCSP-output is blind to truth-table variation: invariant under
+    changes to BOTH T1 and T2, with thresholds s1, s2 fixed. -/
+def McspOutputTruthTableBlind (F : Combiner) : Prop :=
+  ∀ T1 T1' T2 T2' s1 s2,
+    MCSP (F (T1, s1) (T2, s2)).1 (F (T1, s1) (T2, s2)).2 ↔
+    MCSP (F (T1', s1) (T2', s2)).1 (F (T1', s1) (T2', s2)).2
+
+/-- IMPOSSIBILITY: F that's threshold-blind in MCSP-output is not OR-combiner.
+
+    Proof: take T1 = T2 = const_false_TT. At s1 = s2 = 0, OR is FALSE;
+    at s1 = s2 = 1, OR is TRUE. Threshold-blindness forces same MCSP-output
+    at both — contradiction. -/
+theorem no_mcsp_output_threshold_blind_or_combiner
+    {F : Combiner} (h : McspOutputThresholdBlind F) :
+    ¬ IsORCombiner F := by
+  intro hor
+  have h_blind := h const_false_TT const_false_TT 0 1 0 1
+  have h_or_0 := hor const_false_TT const_false_TT 0 0
+  have h_or_1 := hor const_false_TT const_false_TT 1 1
+  -- At s = 1: F output's MCSP = TRUE (OR-combiner with MCSP-yes inputs)
+  have h_lhs_yes_at_1 : MCSP (F (const_false_TT, 1) (const_false_TT, 1)).1
+                              (F (const_false_TT, 1) (const_false_TT, 1)).2 :=
+    h_or_1.mpr (Or.inl const_false_TT_mcsp_yes)
+  -- By threshold-blindness: F output's MCSP at (0, 0) = MCSP at (1, 1) = TRUE
+  have h_lhs_yes_at_0 : MCSP (F (const_false_TT, 0) (const_false_TT, 0)).1
+                              (F (const_false_TT, 0) (const_false_TT, 0)).2 :=
+    h_blind.mpr h_lhs_yes_at_1
+  -- But OR at (0, 0) = FALSE (both MCSP-no). Contradiction.
+  cases h_or_0.mp h_lhs_yes_at_0 with
+  | inl h' => exact const_false_TT_mcsp_no_at_0 h'
+  | inr h' => exact const_false_TT_mcsp_no_at_0 h'
+
+/-- IMPOSSIBILITY: F that's truth-table-blind in MCSP-output is not OR-combiner.
+
+    Proof: at fixed s1 = s2 = 1, take (T1, T2) = (const_false_TT, const_false_TT)
+    where OR is TRUE; vs (parityTT 2, parityTT 2) where OR is FALSE.
+    Truth-table-blindness forces same MCSP-output — contradiction. -/
+theorem no_mcsp_output_truth_table_blind_or_combiner
+    {F : Combiner} (h : McspOutputTruthTableBlind F) :
+    ¬ IsORCombiner F := by
+  intro hor
+  have h_blind := h const_false_TT (parityTT 2) const_false_TT (parityTT 2) 1 1
+  have h_or_easy := hor const_false_TT const_false_TT 1 1
+  have h_or_hard := hor (parityTT 2) (parityTT 2) 1 1
+  -- At (const_false, const_false): F output's MCSP = TRUE
+  have h_lhs_easy : MCSP (F (const_false_TT, 1) (const_false_TT, 1)).1
+                          (F (const_false_TT, 1) (const_false_TT, 1)).2 :=
+    h_or_easy.mpr (Or.inl const_false_TT_mcsp_yes)
+  -- By truth-table-blindness: F output's MCSP at (parity, parity) = TRUE
+  have h_lhs_hard : MCSP (F (parityTT 2, 1) (parityTT 2, 1)).1
+                          (F (parityTT 2, 1) (parityTT 2, 1)).2 :=
+    h_blind.mp h_lhs_easy
+  -- But OR at (parity, parity) at s = 1 = FALSE. Contradiction.
+  cases h_or_hard.mp h_lhs_hard with
+  | inl h' => exact parityTT_2_mcsp_no_at_1 h'
+  | inr h' => exact parityTT_2_mcsp_no_at_1 h'
+
+end OutputBlindnessImpossibility
+
 end Barriers.B14
