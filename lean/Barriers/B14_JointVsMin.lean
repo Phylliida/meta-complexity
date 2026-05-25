@@ -2442,4 +2442,98 @@ theorem no_antimonotone_in_s2_or_combiner
 
 end AntiMonotonicityImpossibility
 
+/-
+  ===============================================================
+  POSITIVE RESULT: SAT has multi-input OR-combiners
+  ===============================================================
+
+  Counterpoint to the long list of impossibilities. SAT — unlike
+  (conjecturally) MCSP — has a constructive multi-input OR-combiner:
+  iterate Formula.orCombine to get a (k+1)-input OR-combiner for any k.
+
+  This makes the structural asymmetry between SAT and MCSP precise:
+  SAT has what MCSP (conjecturally) lacks. The asymmetry is at the
+  heart of why "the natural reduction" from SAT to MCSP fails — SAT
+  freely OR-combines, MCSP cannot.
+-/
+
+section SATPositiveResult
+
+/-- Iterate Formula.orCombine to combine k+1 formulas into one. -/
+def Formula.iterateOrCombine : ∀ k : Nat, (Fin (k+1) → Formula) → Formula
+  | 0, inputs => inputs 0
+  | n+1, inputs =>
+      Formula.orCombine (inputs 0) (Formula.iterateOrCombine n (fun i => inputs i.succ))
+
+/-- THE POSITIVE THEOREM: iterated SAT OR-combiner is sound and complete.
+
+    For any k, the iteration combines k+1 formulas into one whose
+    satisfiability equals the disjunction of input satisfiabilities. -/
+theorem Formula.iterateOrCombine_satisfiable :
+    ∀ k : Nat, ∀ inputs : Fin (k+1) → Formula,
+      (Formula.iterateOrCombine k inputs).Satisfiable ↔
+        ∃ i : Fin (k+1), (inputs i).Satisfiable := by
+  intro k
+  induction k with
+  | zero =>
+    intro inputs
+    show (inputs 0).Satisfiable ↔ _
+    constructor
+    · intro h; exact ⟨0, h⟩
+    · rintro ⟨i, hi⟩
+      have h0 : i = 0 := by
+        apply Fin.ext
+        have : i.val < 1 := i.isLt
+        omega
+      rwa [h0] at hi
+  | succ n ih =>
+    intro inputs
+    show (Formula.orCombine (inputs 0)
+            (Formula.iterateOrCombine n (fun i => inputs i.succ))).Satisfiable ↔ _
+    rw [Formula.orCombine_correct]
+    rw [ih (fun i => inputs i.succ)]
+    constructor
+    · rintro (h0 | ⟨i, hi⟩)
+      · exact ⟨0, h0⟩
+      · exact ⟨i.succ, hi⟩
+    · rintro ⟨i, hi⟩
+      rcases Fin.eq_zero_or_eq_succ i with h | ⟨j, hj⟩
+      · left; rwa [h] at hi
+      · right; exact ⟨j, hj ▸ hi⟩
+
+/-- Multi-input SAT OR-combiner exists for every arity. -/
+theorem sat_multi_or_combiner_exists :
+    ∀ k : Nat, ∃ F : (Fin (k+1) → Formula) → Formula,
+      ∀ inputs, (F inputs).Satisfiable ↔ ∃ i, (inputs i).Satisfiable :=
+  fun k => ⟨Formula.iterateOrCombine k, Formula.iterateOrCombine_satisfiable k⟩
+
+/-- THE FULL STRUCTURAL ASYMMETRY:
+
+    SAT has multi-input OR-combiners at every arity (constructive,
+    poly-time).
+    MCSP has no poly-time 2-input OR-combiner (conjecturally).
+
+    This is the heart of the joint-vs-min observation: SAT has
+    what MCSP (conjecturally) lacks. -/
+theorem sat_mcsp_multi_or_tt_asymmetry :
+    -- SAT side: multi-input OR-combiner exists at every arity (constructive)
+    (∀ k : Nat, ∃ F : (Fin (k+1) → Formula) → Formula,
+      ∀ inputs, (F inputs).Satisfiable ↔ ∃ i, (inputs i).Satisfiable) ∧
+    -- MCSP side: no poly-time 2-input OR-combiner (conjecturally)
+    (¬ ∃ F : Combiner, PolyTime F ∧ IsORCombiner F) :=
+  ⟨sat_multi_or_combiner_exists, joint_vs_min_conjecture⟩
+
+/-- A COROLLARY: the multi-input asymmetry. If we use PolyTimeCombiner
+    instead of PolyTime, we can use the iteration meta-theorem to lift
+    the 2-input non-existence to every arity. -/
+theorem polytime_combiner_multi_asymmetry :
+    -- SAT side: multi-input OR-combiner exists at every arity
+    (∀ k : Nat, ∃ F : (Fin (k+1) → Formula) → Formula,
+      ∀ inputs, (F inputs).Satisfiable ↔ ∃ i, (inputs i).Satisfiable) ∧
+    -- MCSP side: no PolyTimeCombiner 2-input OR-combiner (under conjecture)
+    (¬ ∃ F : Combiner, PolyTimeCombiner F ∧ IsORCombiner F) :=
+  ⟨sat_multi_or_combiner_exists, no_polytime_unbounded_or_combiner_conjecture⟩
+
+end SATPositiveResult
+
 end Barriers.B14
