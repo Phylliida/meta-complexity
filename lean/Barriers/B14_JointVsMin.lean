@@ -2702,4 +2702,90 @@ theorem no_mcsp_non_absorbing_or_combiner
 
 end AbsorptionImpossibility
 
+/-
+  ===============================================================
+  DISTRIBUTIVITY IMPOSSIBILITY: OR distributes over AND
+  ===============================================================
+
+  OR distributes over AND: a ∨ (b ∧ c) = (a ∨ b) ∧ (a ∨ c). Therefore
+  any OR-combiner F must satisfy:
+    MCSP F(a, b) ∧ MCSP F(a, c) ↔ MCSP a ∨ (MCSP b ∧ MCSP c)
+
+  An F failing this distributivity at some input triple is not an
+  OR-combiner.
+-/
+
+section DistributivityImpossibility
+
+set_option maxHeartbeats 800000 in
+/-- POSITIVE: Any OR-combiner satisfies MCSP-distributivity. -/
+theorem or_combiner_implies_mcsp_distributive
+    {F : Combiner} (hor : IsORCombiner F) :
+    ∀ a b c : TruthTable × Nat,
+      (MCSP (F a b).1 (F a b).2 ∧ MCSP (F a c).1 (F a c).2) ↔
+      (MCSP a.1 a.2 ∨ (MCSP b.1 b.2 ∧ MCSP c.1 c.2)) := by
+  rintro ⟨T1, s1⟩ ⟨T2, s2⟩ ⟨T3, s3⟩
+  have h1 : MCSP (F (T1, s1) (T2, s2)).1 (F (T1, s1) (T2, s2)).2 ↔
+            MCSP T1 s1 ∨ MCSP T2 s2 := hor T1 T2 s1 s2
+  have h2 : MCSP (F (T1, s1) (T3, s3)).1 (F (T1, s1) (T3, s3)).2 ↔
+            MCSP T1 s1 ∨ MCSP T3 s3 := hor T1 T3 s1 s3
+  rw [h1, h2]
+  tauto
+
+/-- F is MCSP-non-distributive: F's outputs at (a, b) and (a, c) when
+    conjoined differ from "MCSP a ∨ (MCSP b ∧ MCSP c)" for some triple. -/
+def McspNotDistributive (F : Combiner) : Prop :=
+  ∃ a b c, ¬ ((MCSP (F a b).1 (F a b).2 ∧ MCSP (F a c).1 (F a c).2) ↔
+              (MCSP a.1 a.2 ∨ (MCSP b.1 b.2 ∧ MCSP c.1 c.2)))
+
+/-- IMPOSSIBILITY: F that's MCSP-non-distributive is not an OR-combiner. -/
+theorem no_mcsp_non_distributive_or_combiner
+    {F : Combiner} (h : McspNotDistributive F) :
+    ¬ IsORCombiner F := by
+  intro hor
+  obtain ⟨a, b, c, hne⟩ := h
+  exact hne (or_combiner_implies_mcsp_distributive hor a b c)
+
+end DistributivityImpossibility
+
+/-
+  ===============================================================
+  DE MORGAN IMPOSSIBILITY: dual form via negation
+  ===============================================================
+
+  De Morgan: ¬(a ∨ b) = (¬a) ∧ (¬b). Therefore any OR-combiner F must
+  satisfy: F's output is MCSP-NO iff BOTH inputs are MCSP-NO.
+
+  An F where F's output is MCSP-no but at least one input is MCSP-yes
+  (or output MCSP-yes but both inputs MCSP-no) fails De Morgan.
+-/
+
+section DeMorganImpossibility
+
+/-- POSITIVE: Any OR-combiner satisfies MCSP-De-Morgan. -/
+theorem or_combiner_implies_mcsp_de_morgan
+    {F : Combiner} (hor : IsORCombiner F) :
+    ∀ a b : TruthTable × Nat,
+      ¬ MCSP (F a b).1 (F a b).2 ↔
+      ¬ MCSP a.1 a.2 ∧ ¬ MCSP b.1 b.2 := by
+  rintro ⟨T1, s1⟩ ⟨T2, s2⟩
+  have h := hor T1 T2 s1 s2
+  rw [h]
+  exact not_or
+
+/-- F is MCSP-non-De-Morgan: F violates the De Morgan dual. -/
+def McspNotDeMorgan (F : Combiner) : Prop :=
+  ∃ a b, ¬ (¬ MCSP (F a b).1 (F a b).2 ↔
+            ¬ MCSP a.1 a.2 ∧ ¬ MCSP b.1 b.2)
+
+/-- IMPOSSIBILITY: F violating MCSP-De-Morgan is not an OR-combiner. -/
+theorem no_mcsp_non_de_morgan_or_combiner
+    {F : Combiner} (h : McspNotDeMorgan F) :
+    ¬ IsORCombiner F := by
+  intro hor
+  obtain ⟨a, b, hne⟩ := h
+  exact hne (or_combiner_implies_mcsp_de_morgan hor a b)
+
+end DeMorganImpossibility
+
 end Barriers.B14
