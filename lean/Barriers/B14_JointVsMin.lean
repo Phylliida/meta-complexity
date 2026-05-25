@@ -795,26 +795,48 @@ inductive OutputCheck : Type
   | arity_le (n : Nat) : OutputCheck
   | arity_le_s_plus (offset : Nat) : OutputCheck
   | arity_eq (n : Nat) : OutputCheck
+  | arity_mod_eq (k m : Nat) : OutputCheck
   -- Threshold primitives
   | threshold_le (n : Nat) : OutputCheck
   | threshold_ge (n : Nat) : OutputCheck
   | threshold_eq (n : Nat) : OutputCheck
+  | threshold_mod_eq (k m : Nat) : OutputCheck
+  -- Arithmetic on arity and threshold
+  | arity_plus_threshold_le (n : Nat) : OutputCheck
+  | arity_times_const_le (c n : Nat) : OutputCheck
   -- Single fn-position primitive
   | fn_eq (k : Nat) (b : Bool) : OutputCheck
-  -- Bounded quantification over fn positions
+  -- Bounded quantification over a finite list of positions
+  | fn_all_at (positions : List Nat) (b : Bool) : OutputCheck
+  | fn_any_at (positions : List Nat) (b : Bool) : OutputCheck
+  -- Bounded quantification over [0, n)
   | fn_all_below (n : Nat) (b : Bool) : OutputCheck
   | fn_any_below (n : Nat) (b : Bool) : OutputCheck
-  -- Bounded count
+  -- Bounded counting
   | fn_count_eq_below (n k : Nat) : OutputCheck
+  | fn_count_at_eq (positions : List Nat) (k : Nat) : OutputCheck
+  -- Parity of fn over a range
+  | fn_parity_below (n : Nat) (b : Bool) : OutputCheck
   -- Boolean closure
   | and_op : OutputCheck → OutputCheck → OutputCheck
   | or_op : OutputCheck → OutputCheck → OutputCheck
   | not_op : OutputCheck → OutputCheck
+  -- Implication (derived but useful for cleaner construction)
+  | imp_op : OutputCheck → OutputCheck → OutputCheck
 
 /-- Count of `true` values of f in [0, n). -/
 def countTrueBelow (f : Nat → Bool) : Nat → Nat
   | 0 => 0
   | k + 1 => (if f k then 1 else 0) + countTrueBelow f k
+
+/-- Count of `true` values of f at positions in a list. -/
+def countTrueAt (f : Nat → Bool) : List Nat → Nat
+  | [] => 0
+  | k :: ks => (if f k then 1 else 0) + countTrueAt f ks
+
+/-- XOR of fn values over [0, n) — i.e., parity. -/
+def parityBelow (f : Nat → Bool) (n : Nat) : Bool :=
+  decide (countTrueBelow f n % 2 = 1)
 
 /-- Evaluate an OutputCheck. The argument `s` is the MCSP-threshold of the
     overall algorithm's input, used by `arity_le_s_plus`. -/
@@ -825,22 +847,36 @@ def OutputCheck.eval : OutputCheck → (TruthTable × Nat) → Nat → Bool
   | .arity_le n, o, _ => decide (o.1.arity ≤ n)
   | .arity_le_s_plus offset, o, s => decide (o.1.arity ≤ s + offset)
   | .arity_eq n, o, _ => decide (o.1.arity = n)
+  | .arity_mod_eq k m, o, _ => decide (o.1.arity % k = m)
   -- Threshold
   | .threshold_le n, o, _ => decide (o.2 ≤ n)
   | .threshold_ge n, o, _ => decide (n ≤ o.2)
   | .threshold_eq n, o, _ => decide (o.2 = n)
+  | .threshold_mod_eq k m, o, _ => decide (o.2 % k = m)
+  -- Arithmetic
+  | .arity_plus_threshold_le n, o, _ => decide (o.1.arity + o.2 ≤ n)
+  | .arity_times_const_le c n, o, _ => decide (o.1.arity * c ≤ n)
   -- Fn primitives
   | .fn_eq k b, o, _ => decide (o.1.fn k = b)
+  | .fn_all_at positions b, o, _ =>
+      positions.all (fun k => decide (o.1.fn k = b))
+  | .fn_any_at positions b, o, _ =>
+      positions.any (fun k => decide (o.1.fn k = b))
   | .fn_all_below n b, o, _ =>
       (List.range n).all (fun k => decide (o.1.fn k = b))
   | .fn_any_below n b, o, _ =>
       (List.range n).any (fun k => decide (o.1.fn k = b))
   | .fn_count_eq_below n k, o, _ =>
       decide (countTrueBelow o.1.fn n = k)
+  | .fn_count_at_eq positions k, o, _ =>
+      decide (countTrueAt o.1.fn positions = k)
+  | .fn_parity_below n b, o, _ =>
+      decide (parityBelow o.1.fn n = b)
   -- Boolean closure
   | .and_op p q, o, s => p.eval o s && q.eval o s
   | .or_op p q, o, s => p.eval o s || q.eval o s
   | .not_op p, o, s => !(p.eval o s)
+  | .imp_op p q, o, s => !(p.eval o s) || q.eval o s
 
 /-- Poly-time predicate for Combiner functions. Opaque (the structural
     closure properties are captured by axioms attached to PolyTimeAlg below). -/
