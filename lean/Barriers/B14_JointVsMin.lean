@@ -1065,4 +1065,159 @@ end ConcatImpossibility
 -- So SAT has its OR-tt closure equal to many-one closure.
 -- MCSP is conjectured NOT to have this property.
 
+/-
+  ===============================================================
+  META-THEOREM: ITERATION OF OR-COMBINERS
+  ===============================================================
+
+  The structural claim: any 2-input OR-combiner F automatically gives
+  rise to an n-input OR-combiner for every n ≥ 1, by iteration:
+    F_n(x_1, ..., x_n) := F(x_1, F(x_2, ..., F(x_{n-1}, x_n)))
+
+  This is a META-theorem because it says: even though our impossibility
+  results target 2-input combiners, they extend automatically — F's
+  existence at the 2-input level is equivalent to F's existence at
+  every higher arity, modulo the iteration.
+
+  CONSEQUENCE: Any structural property we can rule out at any arity
+  (e.g., bounded output of the k-fold iteration) immediately rules out
+  the 2-input F itself. This sharpens our impossibility results.
+-/
+
+section MetaTheoremIteration
+
+/-- An n-input combiner: takes n MCSP instances and combines them into one. -/
+abbrev MultiCombiner (n : Nat) := (Fin n → TruthTable × Nat) → (TruthTable × Nat)
+
+/-- The OR property for a multi-input combiner: the combined instance's
+    MCSP membership equals the disjunction of the inputs' memberships. -/
+def IsMultiORCombiner {n : Nat} (F_n : MultiCombiner n) : Prop :=
+  ∀ inputs : Fin n → TruthTable × Nat,
+    MCSP (F_n inputs).1 (F_n inputs).2 ↔
+      ∃ i : Fin n, MCSP (inputs i).1 (inputs i).2
+
+/-- Helper: apply IsORCombiner to a pair of TT×Nat directly. -/
+theorem isORCombiner_apply
+    {F : Combiner} (hor : IsORCombiner F) (a b : TruthTable × Nat) :
+    MCSP (F a b).1 (F a b).2 ↔ MCSP a.1 a.2 ∨ MCSP b.1 b.2 := by
+  obtain ⟨T1, s1⟩ := a
+  obtain ⟨T2, s2⟩ := b
+  exact hor T1 T2 s1 s2
+
+/-- Iterate F to build an (k+1)-input combiner. -/
+def iterateF (F : Combiner) : ∀ k : Nat, MultiCombiner (k+1)
+  | 0, inputs => inputs 0
+  | n+1, inputs => F (inputs 0) (iterateF F n (fun i => inputs i.succ))
+
+/-- THE META-THEOREM (iteration preserves OR-combining):
+    If F is a 2-input OR-combiner, then for every k ≥ 0, the (k+1)-fold
+    iteration of F is a (k+1)-input OR-combiner.
+
+    Proof by induction on k: at each step, the OR property of F applied
+    to (first input, rest-combined) combines with the IH on rest. -/
+theorem iterateF_isMultiORCombiner
+    {F : Combiner} (hor : IsORCombiner F) :
+    ∀ k : Nat, IsMultiORCombiner (iterateF F k) := by
+  intro k
+  induction k with
+  | zero =>
+    intro inputs
+    show MCSP (inputs 0).1 (inputs 0).2 ↔ _
+    constructor
+    · intro h; exact ⟨0, h⟩
+    · rintro ⟨i, hi⟩
+      have h0 : i = 0 := by
+        apply Fin.ext
+        have : i.val < 1 := i.isLt
+        omega
+      rwa [h0] at hi
+  | succ n ih =>
+    intro inputs
+    let rest := iterateF F n (fun i => inputs i.succ)
+    show MCSP (F (inputs 0) rest).1 (F (inputs 0) rest).2 ↔ _
+    have h_step : MCSP (F (inputs 0) rest).1 (F (inputs 0) rest).2 ↔
+                   MCSP (inputs 0).1 (inputs 0).2 ∨ MCSP rest.1 rest.2 :=
+      isORCombiner_apply hor (inputs 0) rest
+    have h_rec : MCSP rest.1 rest.2 ↔
+                 ∃ i : Fin (n+1), MCSP (inputs i.succ).1 (inputs i.succ).2 :=
+      ih (fun i => inputs i.succ)
+    rw [h_step, h_rec]
+    constructor
+    · rintro (h | ⟨i, hi⟩)
+      · exact ⟨0, h⟩
+      · exact ⟨i.succ, hi⟩
+    · rintro ⟨i, hi⟩
+      rcases Fin.eq_zero_or_eq_succ i with h | ⟨j, hj⟩
+      · left; rwa [h] at hi
+      · right; exact ⟨j, hj ▸ hi⟩
+
+/-
+  META-COROLLARIES: these connect iteration to MCSP ∈ P.
+-/
+
+/-- If F is a 2-input OR-combiner, the (k+1)-iterate combines k+1 instances.
+    Specializing: if all but one of the inputs are a fixed MCSP-no instance
+    (T_hard, s_hard), the iterate decides MCSP on the remaining slot. -/
+theorem iterateF_decides_MCSP
+    {F : Combiner} (hor : IsORCombiner F)
+    (k : Nat) (T_hard : TruthTable) (s_hard : Nat)
+    (hHardNo : ¬ MCSP T_hard s_hard)
+    (T : TruthTable) (s : Nat) (slot : Fin (k+1)) :
+    let inputs : Fin (k+1) → TruthTable × Nat :=
+      fun i => if i = slot then (T, s) else (T_hard, s_hard)
+    MCSP (iterateF F k inputs).1 (iterateF F k inputs).2 ↔ MCSP T s := by
+  intro inputs
+  have h := iterateF_isMultiORCombiner hor k inputs
+  rw [h]
+  constructor
+  · rintro ⟨i, hi⟩
+    by_cases heq : i = slot
+    · simp only [heq, if_true, inputs] at hi
+      convert hi using 1
+    · simp only [inputs, heq, if_false] at hi
+      exact absurd hi hHardNo
+  · intro hT
+    refine ⟨slot, ?_⟩
+    simp only [inputs, if_true]
+    convert hT using 1
+
+/-- META-THEOREM (the strong form):
+    The existence of a 2-input OR-combiner F is equivalent, at every
+    arity k+1 ≥ 2, to the existence of a (k+1)-input OR-combiner.
+
+    Forward direction: iterate F (proved above).
+    Backward direction: take k=1 (i.e., 2-input). -/
+theorem or_combiner_iff_multi_combiner_exists :
+    (∃ F : Combiner, IsORCombiner F) ↔
+    (∀ n : Nat, ∃ F_n : MultiCombiner (n+1), IsMultiORCombiner F_n) := by
+  constructor
+  · rintro ⟨F, hor⟩ n
+    exact ⟨iterateF F n, iterateF_isMultiORCombiner hor n⟩
+  · intro h
+    obtain ⟨F_1, hF_1⟩ := h 1
+    -- F_1 is a 2-input MultiCombiner; convert to a 2-input Combiner
+    refine ⟨fun a b => F_1 (fun i => if i = 0 then a else b), ?_⟩
+    intro T1 T2 s1 s2
+    have := hF_1 (fun i => if i = 0 then (T1, s1) else (T2, s2))
+    rw [this]
+    constructor
+    · rintro ⟨i, hi⟩
+      rcases Fin.eq_zero_or_eq_succ i with h | ⟨j, hj⟩
+      · left
+        simp only [h, if_true] at hi
+        exact hi
+      · right
+        have h1 : i = 1 := by
+          apply Fin.ext
+          have : i.val < 2 := i.isLt
+          rcases hj with rfl
+          simp
+        simp only [h1] at hi
+        simpa using hi
+    · rintro (h | h)
+      · exact ⟨0, by simpa using h⟩
+      · exact ⟨1, by simpa using h⟩
+
+end MetaTheoremIteration
+
 end Barriers.B14
