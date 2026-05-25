@@ -1596,6 +1596,60 @@ end PassThroughImpossibility
 
 section UnifiedStructureTheorem
 
+/-- THE STRUCTURAL CHARACTERIZATION of any OR-combiner.
+
+    For any OR-combiner F and fixed first arg (T_first, s_first):
+    - If T_first is MCSP-yes at s_first: F's output is MCSP-yes for ANY
+      second arg (output MCSP is CONSTANTLY TRUE).
+    - If T_first is MCSP-no at s_first: F's output's MCSP equals the
+      second arg's MCSP exactly (output MCSP MIRRORS second arg).
+
+    This is the KEY structural fact. Both pass-through impossibility
+    (output varying at MCSP-yes) and constancy impossibility (output
+    constant at MCSP-no) follow as direct corollaries. -/
+theorem or_combiner_characterization {F : Combiner} (hor : IsORCombiner F) :
+    ∀ T_first s_first,
+      (MCSP T_first s_first →
+        ∀ T s, MCSP (F (T_first, s_first) (T, s)).1
+                     (F (T_first, s_first) (T, s)).2) ∧
+      (¬ MCSP T_first s_first →
+        ∀ T s, MCSP (F (T_first, s_first) (T, s)).1
+                     (F (T_first, s_first) (T, s)).2 ↔ MCSP T s) := by
+  intro T_first s_first
+  refine ⟨?_, ?_⟩
+  · intro hYes T s
+    exact (hor T_first T s_first s).mpr (Or.inl hYes)
+  · intro hNo T s
+    constructor
+    · intro h
+      cases (hor T_first T s_first s).mp h with
+      | inl h' => exact absurd h' hNo
+      | inr h' => exact h'
+    · intro h
+      exact (hor T_first T s_first s).mpr (Or.inr h)
+
+/-- The symmetric version: same characterization fixing the SECOND arg. -/
+theorem or_combiner_characterization_second {F : Combiner} (hor : IsORCombiner F) :
+    ∀ T_second s_second,
+      (MCSP T_second s_second →
+        ∀ T s, MCSP (F (T, s) (T_second, s_second)).1
+                     (F (T, s) (T_second, s_second)).2) ∧
+      (¬ MCSP T_second s_second →
+        ∀ T s, MCSP (F (T, s) (T_second, s_second)).1
+                     (F (T, s) (T_second, s_second)).2 ↔ MCSP T s) := by
+  intro T_second s_second
+  refine ⟨?_, ?_⟩
+  · intro hYes T s
+    exact (hor T T_second s s_second).mpr (Or.inr hYes)
+  · intro hNo T s
+    constructor
+    · intro h
+      cases (hor T T_second s s_second).mp h with
+      | inl h' => exact h'
+      | inr h' => exact absurd h' hNo
+    · intro h
+      exact (hor T T_second s s_second).mpr (Or.inl h)
+
 /-- UNCONDITIONAL STRUCTURE: any OR-combiner satisfies these without
     assuming poly-time-ness. -/
 theorem or_combiner_structure_unconditional {F : Combiner} (hor : IsORCombiner F) :
