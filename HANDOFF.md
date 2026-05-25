@@ -352,7 +352,46 @@ This makes the Lean formalization more interesting as an artifact, but does not 
 
 The note would *not* claim a new lower bound; it would claim a new *clean structural framing* with formal proofs. Reasonable target venues: ECCC tech report, arXiv, blog post for a specialist audience.
 
-**Remaining literature gap**: We have not read HW16 directly (only Hirahara FOCS 2022's description of it), Ko91 (Ko's relativization barrier original), Ilango's papers, or the survey by Allender. A thorough write-up would require reading at least HW16 and Allender's survey to make sure the joint-vs-min framing isn't sitting in a footnote somewhere.
+**Remaining literature gap (PARTIALLY CLOSED — see Hirahara-Watanabe and Allender below)**: We have now read HW16 directly and Allender's LATA 2020 survey. Still unread: Ko91 (Ko's relativization barrier original), Ilango's papers individually. The joint-vs-min framing is **not in HW16 or Allender either**.
+
+### Hirahara-Watanabe 2016 — `Revision1OfTR15-198.pdf` (NOW READ)
+
+ECCC TR15-198 Revision 1, CCC 2016. Full paper read directly.
+
+**Main result**: Defines "oracle-independent reductions" — those that work for any oracle A given MCSP^A access. Theorem 1: ∩_A P^{MCSP^A} = P. So **no language outside P** reduces to MCSP under deterministic poly-time Turing oracle-independent reductions.
+
+For randomized one-query reductions: the class of languages so reducible is in AM ∩ coAM. Hence NP-hardness via such reductions would imply PH collapse.
+
+Also: NP-hardness of MCSP under poly-time *nonadaptive* (tt) reductions implies ZPP ≠ EXP. NP-hardness of approximating circuit complexity under poly-time Turing reductions implies ZPP ≠ EXP.
+
+**Relation to our work**: HW16 doesn't mention OR-tt closure or joint-vs-min at all. Their framing is **oracle-independence** — a semantic invariance condition on the reduction, not a structural condition on what the combiner computes. Confirmed orthogonal.
+
+### Allender LATA 2020 survey — `lata.pdf` (NOW READ)
+
+A high-level survey of MCSP and meta-complexity (15 pages of body + references). Read in full.
+
+**Coverage relevant to our work**:
+- Table 1 summarizes "consequences of MCSP being NP-hard under various reducibilities" — includes ≤Ptt → EXP ≠ ZPP from Hirahara-Watanabe.
+- §4.2 discusses NP-hardness with no mention of OR-tt closure as a framing.
+- Reference [29] mentions "Multi-MCSP" by Ilango-Loff-Oliveira, but Multi-MCSP is about **multi-output functions** (multiple output bits from one truth table), NOT **OR-MCSP** (multiple input truth tables combined under OR).
+
+**Searched the full text for**: "OR-tt", "joint", "combining", "disjunctive", "union of instances" — none of these appear as framings of MCSP closure questions.
+
+**Conclusion**: The joint-vs-min observation is genuinely not in the standard meta-complexity survey literature as of LATA 2020. Allender's survey is the canonical "what's in the landscape" reference and it doesn't mention it.
+
+### Updated novelty assessment (now with HW16 and Allender)
+
+After reading HP, AIV, MW, HW16, Hirahara FOCS 2022, and Allender's survey, the joint-vs-min framing is confirmed:
+
+1. **Not in any of these papers as a clean theorem.**
+2. **Not in Allender's canonical 2020 survey** — meaning it's not part of the standard taxonomy of barriers.
+3. Hirahara's program is **gap-reduction** (partial → total).
+4. HW16's program is **oracle-independence**.
+5. AIV's program is **block sensitivity** at AC⁰.
+6. KC00/MW/HP's program is **consequences of completeness**.
+7. **Our joint-vs-min program** is structural at the combiner level — a different angle from any of the above.
+
+This is the right level of confidence to claim novelty: not "no one has thought of this," but "no one has written this down cleanly in the standard literature." The Lean formalization is the formal artifact backing the claim.
 
 #### 1b. Formalize Hirahara's randomized OR-tt construction in Lean
 
