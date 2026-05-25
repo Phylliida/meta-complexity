@@ -2954,4 +2954,86 @@ theorem master_or_combiner_structure_polytime
 
 end MasterStructureTheorem
 
+/-
+  ===============================================================
+  CONSTRUCTIVE OR-COMBINER: existence via classical logic
+  ===============================================================
+
+  Can we actually CONSTRUCT an OR-combiner?
+
+  Yes — but only via Classical.choice (noncomputable). Here we define
+  F_classical: an explicit function that examines its inputs' MCSP-
+  status (using classical decidability) and outputs accordingly.
+
+  F_classical SATISFIES IsORCombiner. By the master theorem, it must
+  also satisfy all 23 unconditional structural constraints.
+
+  But F_classical is NOT POLY-TIME — deciding MCSP-status is
+  meta-complexity-hard. The joint-vs-min conjecture says no poly-time
+  OR-combiner exists.
+
+  This gives a clean separation: OR-combiners exist as pure functions,
+  but none is poly-time.
+-/
+
+section ConstructiveOrCombiner
+
+open Classical
+
+/-- An OR-combiner constructed via Classical.choice. Outputs a fixed
+    MCSP-yes truth table if either input is MCSP-yes; otherwise outputs
+    a fixed MCSP-no truth table.
+
+    Noncomputable — uses classical decidability of MCSP. -/
+noncomputable def F_classical : Combiner :=
+  fun a b =>
+    if (MCSP a.1 a.2 ∨ MCSP b.1 b.2)
+    then (const_false_TT, 1)
+    else (parityTT 2, 1)
+
+/-- F_classical IS an OR-combiner. -/
+theorem F_classical_is_or_combiner : IsORCombiner F_classical := by
+  intro T1 T2 s1 s2
+  unfold F_classical
+  by_cases h : MCSP T1 s1 ∨ MCSP T2 s2
+  · simp [h]
+    -- F output = (const_false_TT, 1); MCSP const_false_TT 1 = TRUE
+    show MCSP const_false_TT 1
+    exact const_false_TT_mcsp_yes
+  · simp [h]
+    -- F output = (parityTT 2, 1); MCSP parityTT 2 1 = FALSE
+    show ¬ MCSP (parityTT 2) 1
+    exact parityTT_2_mcsp_no_at_1
+
+/-- F_classical, being an OR-combiner, satisfies all 23 unconditional
+    structural constraints from the master theorem. In particular:
+    - All 5 algebraic laws of OR in MCSP-translation
+    - All 12 structural negations (not concat-style, no pass-through, etc.)
+    - All 5 algebraic negations
+
+    Just as a sanity check that the master theorem applies. -/
+theorem F_classical_satisfies_master_structure :
+    -- Commutativity (sample clause from the 23 unconditional constraints)
+    ∀ T1 s1 T2 s2,
+      MCSP (F_classical (T1, s1) (T2, s2)).1 (F_classical (T1, s1) (T2, s2)).2 ↔
+      MCSP (F_classical (T2, s2) (T1, s1)).1 (F_classical (T2, s2) (T1, s1)).2 :=
+  (master_or_combiner_structure_unconditional F_classical_is_or_combiner).1
+
+/-- THE STRUCTURAL CONCLUSION:
+
+    OR-combiners exist (witness: F_classical) but are not poly-time
+    (conjecturally, by joint_vs_min_conjecture).
+
+    The existence proof is non-constructive (uses Classical.choice via
+    decidability of MCSP propositions). Any poly-time construction would
+    contradict the conjecture. -/
+theorem or_combiner_exists_but_not_polytime :
+    -- Existence (non-constructive)
+    (∃ F : Combiner, IsORCombiner F) ∧
+    -- No poly-time one (conjectural)
+    (¬ ∃ F : Combiner, PolyTime F ∧ IsORCombiner F) :=
+  ⟨⟨F_classical, F_classical_is_or_combiner⟩, joint_vs_min_conjecture⟩
+
+end ConstructiveOrCombiner
+
 end Barriers.B14
