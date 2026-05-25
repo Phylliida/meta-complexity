@@ -1988,6 +1988,38 @@ theorem no_polytime_iterated_bounded_or_combiner
   -- 3. Contradiction with mcsp_not_in_P
   exact mcsp_not_in_P _ hPolyAlg hDecider
 
+/-- STRENGTHENED STRUCTURE THEOREM (strongest version, including iterated
+    bounded constraint).
+
+    Any poly-time OR-combiner F satisfies:
+    - All the 5 unconditional structural constraints from
+      or_combiner_structure_unconditional.
+    - F's output (2-input) is unbounded.
+    - F's iterated self-reduction is unbounded at EVERY depth (for any
+      MCSP-no T_hard fixed in the first slot).
+
+    The last constraint is strictly stronger than the 2-input bounded one:
+    it captures adversarial F's that might escape the 2-input test but
+    fail at higher iteration depths. -/
+theorem polytime_or_combiner_structure_strongest
+    {F : Combiner} (hPT : PolyTimeCombiner F) (hor : IsORCombiner F) :
+    -- Unconditional constraints (from or_combiner_structure_unconditional)
+    (¬ ∃ T_id s_id, MCSP T_id s_id ∧ HasPassThrough F T_id s_id) ∧
+    (¬ ∃ g : Nat → Nat → Nat, IsConcatStyle F g) ∧
+    (¬ (IsMaxPreserving F ∧ HasInputIndependentThreshold F)) ∧
+    (¬ ∃ T_first s_first, ¬ MCSP T_first s_first ∧ McspConstantInSecond F T_first s_first) ∧
+    (¬ ∃ T_second s_second, ¬ MCSP T_second s_second ∧ McspConstantInFirst F T_second s_second) ∧
+    -- 2-input bounded forbidden (existing)
+    (∀ K : Nat, ¬ IsBoundedOutput F K) ∧
+    -- NEW: iterated bounded forbidden at EVERY depth
+    (∀ k : Nat, ∀ T_hard : TruthTable, ∀ s_hard : Nat, ¬ MCSP T_hard s_hard →
+       ∀ K : Nat, ¬ (∀ T s,
+         CircuitSize (iteratedSelfReduction F T_hard s_hard k (T, s)).1 ≤ K)) := by
+  obtain ⟨h1, h2, h3, h4, h5⟩ := or_combiner_structure_unconditional hor
+  refine ⟨h1, h2, h3, h4, h5, polytime_or_combiner_has_unbounded_output hPT hor, ?_⟩
+  intro k T_hard s_hard hHardNo K hBounded
+  exact no_polytime_iterated_bounded_or_combiner hPT hor T_hard s_hard hHardNo k K hBounded
+
 end IteratedBoundedImpossibility
 
 end Barriers.B14
