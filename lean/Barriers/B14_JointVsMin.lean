@@ -1474,4 +1474,91 @@ theorem F_bit_and_not_or_combiner : ¬ IsORCombiner F_bit_and :=
 
 end PassThroughImpossibility
 
+/-
+  ===============================================================
+  UNIFIED STRUCTURE THEOREM: combining all impossibility classes
+  ===============================================================
+
+  Packages the cumulative power of our impossibility results into a
+  single structural characterization of any hypothetical OR-combiner F.
+  Some constraints are unconditional; others require PolyTimeCombiner F.
+-/
+
+section UnifiedStructureTheorem
+
+/-- UNCONDITIONAL STRUCTURE: any OR-combiner satisfies these without
+    assuming poly-time-ness. -/
+theorem or_combiner_structure_unconditional {F : Combiner} (hor : IsORCombiner F) :
+    -- (a) No MCSP-yes pass-through
+    (¬ ∃ T_id s_id, MCSP T_id s_id ∧ HasPassThrough F T_id s_id) ∧
+    -- (b) Not concat-style with any threshold function
+    (¬ ∃ g : Nat → Nat → Nat, IsConcatStyle F g) ∧
+    -- (c) Not max-preserving with input-independent threshold
+    (¬ (IsMaxPreserving F ∧ HasInputIndependentThreshold F)) := by
+  refine ⟨?_, ?_, ?_⟩
+  · rintro ⟨T_id, s_id, hYes, hPass⟩
+    exact no_passthrough_or_combiner hYes hPass hor
+  · rintro ⟨g, hCS⟩
+    exact no_concat_or_combiner ⟨F, g, hCS, hor⟩
+  · rintro ⟨hMP, hIndep⟩
+    exact no_threshold_independent_max_preserving_or_combiner ⟨F, hIndep, hMP, hor⟩
+
+/-- STRENGTHENED STRUCTURE: with poly-time, add bounded-output constraint. -/
+theorem polytime_or_combiner_structure_strong
+    {F : Combiner} (hPT : PolyTimeCombiner F) (hor : IsORCombiner F) :
+    -- All unconditional constraints
+    (¬ ∃ T_id s_id, MCSP T_id s_id ∧ HasPassThrough F T_id s_id) ∧
+    (¬ ∃ g : Nat → Nat → Nat, IsConcatStyle F g) ∧
+    (¬ (IsMaxPreserving F ∧ HasInputIndependentThreshold F)) ∧
+    -- Plus the poly-time-specific constraint
+    (∀ K : Nat, ¬ IsBoundedOutput F K) := by
+  obtain ⟨h1, h2, h3⟩ := or_combiner_structure_unconditional hor
+  exact ⟨h1, h2, h3, polytime_or_combiner_has_unbounded_output hPT hor⟩
+
+/-- META-COROLLARY (via iteration meta-theorem):
+    Impossibility at ANY arity implies 2-input impossibility.
+
+    Contrapositive of the forward direction of or_combiner_iff_multi_combiner_exists:
+    if for some specific arity k+1 there is no multi-input OR-combiner, then
+    no 2-input OR-combiner exists either.
+
+    This gives FLEXIBILITY: to prove the joint-vs-min conjecture, one can
+    try to rule out OR-combiners at any specific arity, not just k=2. -/
+theorem no_or_combiner_via_any_arity
+    (k : Nat) (hkNo : ¬ ∃ F_n : MultiCombiner (k+1), IsMultiORCombiner F_n) :
+    ¬ ∃ F : Combiner, IsORCombiner F := by
+  intro ⟨F, hor⟩
+  apply hkNo
+  exact ⟨iterateF F k, iterateF_isMultiORCombiner hor k⟩
+
+/-- The contrapositive packaging of our impossibility taxonomy:
+    F can fail to be an OR-combiner via multiple mechanisms. -/
+theorem or_combiner_failure_modes (F : Combiner) :
+    -- Any of these conditions implies F is not an OR-combiner.
+    (∃ T_id s_id, MCSP T_id s_id ∧ HasPassThrough F T_id s_id) →
+    ¬ IsORCombiner F := by
+  rintro ⟨T_id, s_id, hYes, hPass⟩
+  exact no_passthrough_or_combiner hYes hPass
+
+/-- Concrete checklist: F_bit_or, F_bit_and, F_xor, F_concat_max,
+    F_concat_sum, F_concat_huge, F_concat_zero are all NOT OR-combiners.
+    This lists every adversarial construction we've ruled out. -/
+theorem ruled_out_combiners_list :
+    ¬ IsORCombiner F_bit_or ∧
+    ¬ IsORCombiner F_bit_and ∧
+    (∀ g : Nat → Nat → Nat, ¬ IsORCombiner (F_xor g)) ∧
+    ¬ IsORCombiner F_concat_max ∧
+    ¬ IsORCombiner F_concat_sum ∧
+    ¬ IsORCombiner F_concat_huge ∧
+    ¬ IsORCombiner F_concat_zero := by
+  exact ⟨F_bit_or_not_or_combiner,
+         F_bit_and_not_or_combiner,
+         F_xor_not_or_combiner,
+         F_concat_max_not_or_combiner,
+         F_concat_sum_not_or_combiner,
+         F_concat_huge_not_or_combiner,
+         F_concat_zero_not_or_combiner⟩
+
+end UnifiedStructureTheorem
+
 end Barriers.B14
