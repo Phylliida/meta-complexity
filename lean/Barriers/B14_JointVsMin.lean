@@ -2367,4 +2367,79 @@ theorem no_mcsp_output_truth_table_blind_or_combiner
 
 end OutputBlindnessImpossibility
 
+/-
+  ===============================================================
+  ANTI-MONOTONICITY IMPOSSIBILITIES: F whose output MCSP shrinks
+  with growing input thresholds
+  ===============================================================
+
+  MCSP T s is monotone non-decreasing in s (raising the threshold can
+  only turn no's into yes's, never the reverse). Hence OR-of-two-MCSP
+  is also monotone in each threshold.
+
+  If F's output's MCSP is ANTI-MONOTONE (non-increasing) in s1 — i.e.,
+  higher s1 makes F's output LESS likely MCSP-yes — this contradicts
+  OR-combiner. Same for s2 by symmetry.
+-/
+
+section AntiMonotonicityImpossibility
+
+/-- F's output MCSP is non-increasing in s1: raising s1 cannot turn a
+    yes into a no for F's output. Contradicts OR-combiner monotonicity. -/
+def McspOutputAntimonotoneInS1 (F : Combiner) : Prop :=
+  ∀ T1 s1 s1' T2 s2, s1 ≤ s1' →
+    MCSP (F (T1, s1') (T2, s2)).1 (F (T1, s1') (T2, s2)).2 →
+    MCSP (F (T1, s1) (T2, s2)).1 (F (T1, s1) (T2, s2)).2
+
+/-- F's output MCSP is non-increasing in s2. -/
+def McspOutputAntimonotoneInS2 (F : Combiner) : Prop :=
+  ∀ T1 s1 T2 s2 s2', s2 ≤ s2' →
+    MCSP (F (T1, s1) (T2, s2')).1 (F (T1, s1) (T2, s2')).2 →
+    MCSP (F (T1, s1) (T2, s2)).1 (F (T1, s1) (T2, s2)).2
+
+/-- IMPOSSIBILITY: F whose output MCSP is anti-monotone in s1 is not OR-combiner.
+
+    Proof: At T1 = const_false_TT (CC = 1), going from s1 = 0 to s1 = 1 turns
+    MCSP T1 from FALSE to TRUE. With T2 = parityTT 2, s2 = 1 (MCSP T2 = FALSE):
+    - OR at s1=0: FALSE ∨ FALSE = FALSE.
+    - OR at s1=1: TRUE ∨ FALSE = TRUE.
+    OR-combiner forces F output's MCSP to follow: FALSE at s1=0, TRUE at s1=1.
+    Anti-monotonicity says: F output's MCSP at s1=1 → F output's MCSP at s1=0.
+    But TRUE → FALSE is the contradiction. -/
+theorem no_antimonotone_in_s1_or_combiner
+    {F : Combiner} (h : McspOutputAntimonotoneInS1 F) :
+    ¬ IsORCombiner F := by
+  intro hor
+  have h_or_0 := hor const_false_TT (parityTT 2) 0 1
+  have h_or_1 := hor const_false_TT (parityTT 2) 1 1
+  have h_lhs_1 : MCSP (F (const_false_TT, 1) (parityTT 2, 1)).1
+                       (F (const_false_TT, 1) (parityTT 2, 1)).2 :=
+    h_or_1.mpr (Or.inl const_false_TT_mcsp_yes)
+  have h_lhs_0 : MCSP (F (const_false_TT, 0) (parityTT 2, 1)).1
+                       (F (const_false_TT, 0) (parityTT 2, 1)).2 :=
+    h const_false_TT 0 1 (parityTT 2) 1 (Nat.le_succ 0) h_lhs_1
+  cases h_or_0.mp h_lhs_0 with
+  | inl h' => exact const_false_TT_mcsp_no_at_0 h'
+  | inr h' => exact parityTT_2_mcsp_no_at_1 h'
+
+/-- IMPOSSIBILITY: F whose output MCSP is anti-monotone in s2 is not OR-combiner.
+    Symmetric to the s1 case. -/
+theorem no_antimonotone_in_s2_or_combiner
+    {F : Combiner} (h : McspOutputAntimonotoneInS2 F) :
+    ¬ IsORCombiner F := by
+  intro hor
+  have h_or_0 := hor (parityTT 2) const_false_TT 1 0
+  have h_or_1 := hor (parityTT 2) const_false_TT 1 1
+  have h_lhs_1 : MCSP (F (parityTT 2, 1) (const_false_TT, 1)).1
+                       (F (parityTT 2, 1) (const_false_TT, 1)).2 :=
+    h_or_1.mpr (Or.inr const_false_TT_mcsp_yes)
+  have h_lhs_0 : MCSP (F (parityTT 2, 1) (const_false_TT, 0)).1
+                       (F (parityTT 2, 1) (const_false_TT, 0)).2 :=
+    h (parityTT 2) 1 const_false_TT 0 1 (Nat.le_succ 0) h_lhs_1
+  cases h_or_0.mp h_lhs_0 with
+  | inl h' => exact parityTT_2_mcsp_no_at_1 h'
+  | inr h' => exact const_false_TT_mcsp_no_at_0 h'
+
+end AntiMonotonicityImpossibility
+
 end Barriers.B14
