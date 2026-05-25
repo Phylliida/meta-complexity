@@ -226,24 +226,108 @@ Each is either an open problem in complexity theory or the standard hypothesis u
 - `max_preserving_or_combiner_not_tight` (under conjecture)
 - `polytime_or_combiner_structure` (combined)
 
-## Extended impossibility taxonomy (post-literature-pass session)
+## Extended impossibility taxonomy (after multi-session expansion)
 
-After the literature pass, we substantially extended the impossibility framework
-with a number of new structural theorems. The current taxonomy includes 8 distinct
-structural mechanisms ruling out OR-combiners:
+After substantial work, the framework now contains **20 distinct impossibility
+mechanisms** ruling out OR-combiners — grouped by the structural lever they use.
+There are **28+ individual impossibility theorems** in `B14_JointVsMin.lean`,
+plus **10 explicit adversarial F's ruled out by name**.
 
-### The 8 impossibility classes
+### The 20 impossibility mechanisms (by structural lever)
 
-| # | Class | Mechanism | Theorem |
-|---|---|---|---|
-| 1 | Concat-style (any g) | joint-CC > min-CC | `no_concat_or_combiner` |
-| 2 | Max-preserving + threshold-indep | structural | `no_threshold_independent_max_preserving_or_combiner` |
-| 3 | Bounded output + poly-time | MCSP ∈ P contradiction | `no_polytime_bounded_or_combiner` |
-| 4 | XOR-style (any g) | self-cancellation | `F_xor_not_or_combiner` |
-| 5 | Pass-through at MCSP-yes | output varies wrong way | `no_passthrough_or_combiner` |
-| 6 | Constancy-in-second at MCSP-no | output constant wrong way | `no_mcsp_constant_in_second_or_combiner` |
-| 7 | Constancy-in-first at MCSP-no | symmetric dual | `no_mcsp_constant_in_first_or_combiner` |
-| 8 | Tight + max-preserving | (under Gap-MCSP conjecture) | `no_max_preserving_tight_or_combiner` |
+**Structural form of F (4)**:
+| # | Class | Theorem |
+|---|---|---|
+| 1 | Concat-style (any g) | `no_concat_or_combiner` |
+| 2 | Max-preserving + threshold-indep | `no_threshold_independent_max_preserving_or_combiner` |
+| 4 | XOR-style (any g, self-cancellation) | `F_xor_not_or_combiner` |
+| 8 | Tight + max-preserving (under Gap-MCSP) | `no_max_preserving_tight_or_combiner` |
+
+**Behavior at fixed inputs (3)**:
+| # | Class | Theorem |
+|---|---|---|
+| 5 | Pass-through at MCSP-yes | `no_passthrough_or_combiner` |
+| 6 | Constancy-in-second at MCSP-no | `no_mcsp_constant_in_second_or_combiner` |
+| 7 | Constancy-in-first at MCSP-no | `no_mcsp_constant_in_first_or_combiner` |
+
+**Boundedness variants + poly-time (4)**:
+| # | Class | Theorem |
+|---|---|---|
+| 3 | Bounded output | `no_polytime_bounded_or_combiner` |
+| 9 | Bounded at MCSP-no first arg | `no_polytime_bounded_at_mcsp_no_or_combiner` |
+| 10 | Iterated bounded at any depth | `no_polytime_iterated_bounded_or_combiner` |
+| 11 | Diagonal-bounded | `no_polytime_bounded_on_diagonal_or_combiner` |
+
+**Partial independence (4)**:
+| # | Class | Theorem |
+|---|---|---|
+| 12 | Independent of second threshold | `no_independent_of_second_threshold_or_combiner` |
+| 13 | Independent of second truth table | `no_independent_of_second_truth_table_or_combiner` |
+| 14 | Independent of first threshold | `no_independent_of_first_threshold_or_combiner` |
+| 15 | Independent of first truth table | `no_independent_of_first_truth_table_or_combiner` |
+
+**MCSP-output blindness (2)**:
+| # | Class | Theorem |
+|---|---|---|
+| 16 | MCSP-output threshold-blind | `no_mcsp_output_threshold_blind_or_combiner` |
+| 17 | MCSP-output truth-table-blind | `no_mcsp_output_truth_table_blind_or_combiner` |
+
+**Order theory / monotonicity (2)**:
+| # | Class | Theorem |
+|---|---|---|
+| 18 | Anti-monotone in s1 | `no_antimonotone_in_s1_or_combiner` |
+| 19 | Anti-monotone in s2 | `no_antimonotone_in_s2_or_combiner` |
+
+**Propositional logic / symmetry (1)**:
+| # | Class | Theorem |
+|---|---|---|
+| 20 | MCSP anti-symmetric under swap | `no_mcsp_anti_symmetric_off_diagonal_or_combiner` |
+
+### Concrete adversarial F's explicitly ruled out
+
+- `F_concat_max`, `F_concat_sum`, `F_concat_huge`, `F_concat_zero` (concat variants)
+- `F_xor g` for any g (XOR with arbitrary threshold function)
+- `F_bit_or`, `F_bit_and` (pointwise bitwise OR/AND)
+- `F_proj_first`, `F_proj_second` (projection-style)
+- `F_const T_out s_out` for any (T_out, s_out) (constant combiner)
+
+### Central infrastructure
+
+- **`or_combiner_characterization`** (and `_second`): the key structural fact — at MCSP-yes first arg, output is constantly-true; at MCSP-no first arg, output mirrors second arg.
+- **`iterateF_isMultiORCombiner`**: meta-theorem — iteration preserves OR-combining
+- **`iteratedSelfReduction`** + preservation + composition: MCSP-equivalent chain
+- **`iteratedDerivedDecider`** + polyTimeAlg + unfold: poly-time-alg machinery
+- **`polytime_or_combiner_structure_strongest`**: cumulative shape characterization
+- **`no_or_combiner_via_any_arity`**: meta-corollary — impossibility at any arity ⟹ 2-input impossibility
+
+### Positive result: SAT has multi-input OR-combiners
+
+To complement the impossibilities, we formalized the **structural asymmetry**:
+
+- `Formula.iterateOrCombine k`: SAT analog of `iterateF`
+- `Formula.iterateOrCombine_satisfiable`: SAT satisfiability is preserved through iteration
+- `sat_multi_or_combiner_exists`: SAT has multi-input OR-combiner for every k
+- `sat_mcsp_multi_or_tt_asymmetry`: SAT has, MCSP (conjecturally) doesn't
+- `polytime_combiner_multi_asymmetry`: same with `PolyTimeCombiner`
+
+### PolyTimeAlg constructors
+
+One new constructor added: `PolyTimeAlg.of_diagonal` — composing A with F applied
+to (T, s) twice yields a poly-time algorithm. Defensible extension (analogous to
+`of_compose` but with the first F-arg matching the active input).
+
+### Final stats
+
+- **815 jobs** in `lake build`, **0 sorries**, **5 axioms** in B14
+- **20 impossibility mechanisms** + **1 positive result** + central characterization
+- **28+ individual theorems**, **10 concrete F's** ruled out
+- One new PolyTimeAlg constructor (no new logical axioms)
+
+The "shape" of any hypothetical poly-time OR-combiner is now characterized by
+a tight set of mutually-compatible structural constraints. Any adversarial F
+must evade all 20 mechanisms simultaneously — which (under joint-vs-min)
+requires either randomization or MCSP-oracle access, both excluded by the
+deterministic-poly-time assumption.
 
 ### The central characterization
 
