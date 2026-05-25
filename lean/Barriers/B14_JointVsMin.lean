@@ -3085,6 +3085,138 @@ theorem F_classical_structural_obstruction :
    F_classical_bounded,
    F_classical_not_polytime_combiner⟩
 
+/-
+  ===============================================================
+  SECOND CONSTRUCTION: an UNBOUNDED OR-combiner
+  ===============================================================
+
+  F_classical was bounded — output ∈ {(const_false_TT, 1), (parityTT 2, 1)}.
+  By no_polytime_bounded_or_combiner we proved it's not poly-time.
+
+  Can we construct an UNBOUNDED OR-combiner to evade that mechanism?
+  Yes: encode the OR-result in the THRESHOLD component while the truth
+  table varies with the first input.
+
+  F_classical_unbounded(a, b) := (a.1, threshold_indicator)
+    where threshold_indicator = CC(a.1) if OR holds, else 0.
+
+  This is UNBOUNDED globally (output.1 = a.1 varies), but for any FIXED
+  first arg, output is bounded. The iterated-bounded mechanism still
+  catches it.
+-/
+
+section UnboundedConstruction
+
+open Classical
+
+/-- An UNBOUNDED OR-combiner via Classical.choice. Output's truth table
+    is the first input's truth table; threshold encodes the OR-result. -/
+noncomputable def F_classical_unbounded : Combiner :=
+  fun a b =>
+    if MCSP a.1 a.2 ∨ MCSP b.1 b.2
+    then (a.1, CircuitSize_aux a.1)
+    else (a.1, 0)
+
+/-- Lower bound on the circuit size of any truth table (from size_pos). -/
+theorem CircuitSize_aux_pos (T : TruthTable) : 1 ≤ CircuitSize_aux T := by
+  have hspec := CircuitSize_aux_spec T
+  unfold TruthTable.computableInSize at hspec
+  obtain ⟨c, hcsize, _⟩ := hspec
+  have hpos := Barriers.B14.Circuits.Circuit.size_pos c
+  omega
+
+/-- F_classical_unbounded is an OR-combiner. -/
+theorem F_classical_unbounded_is_or_combiner : IsORCombiner F_classical_unbounded := by
+  intro T1 T2 s1 s2
+  unfold F_classical_unbounded
+  by_cases h : MCSP T1 s1 ∨ MCSP T2 s2
+  · simp [h]
+    -- output = (T1, CC T1). MCSP T1 (CC T1) = (CC T1 ≤ CC T1) = TRUE.
+    show MCSP T1 (CircuitSize_aux T1)
+    show CircuitSize_aux T1 ≤ CircuitSize_aux T1
+    exact Nat.le_refl _
+  · simp [h]
+    -- output = (T1, 0). MCSP T1 0 = (CC T1 ≤ 0) = FALSE (CC ≥ 1).
+    show ¬ MCSP T1 0
+    show ¬ CircuitSize_aux T1 ≤ 0
+    have := CircuitSize_aux_pos T1
+    omega
+
+/-- F_classical_unbounded has UNBOUNDED global output — there is no
+    fixed K bounding the output's circuit size for all inputs. -/
+theorem F_classical_unbounded_not_globally_bounded :
+    ¬ ∃ K, IsBoundedOutput F_classical_unbounded K := by
+  -- For any K, find inputs where output's CC > K.
+  -- Take T1 with CC > K (e.g., parityTT (K+1) has CC ≥ K+1).
+  rintro ⟨K, hBounded⟩
+  have h_high : K + 1 ≤ CircuitSize_aux (parityTT (K + 1)) := by
+    have hspec := CircuitSize_aux_spec (parityTT (K + 1))
+    unfold TruthTable.computableInSize at hspec
+    rw [parityTT_toBoolFn] at hspec
+    obtain ⟨c, hcsize, hccomputes⟩ := hspec
+    exact Nat.le_trans (parityFn_circuit_size (K + 1) c hccomputes) hcsize
+  -- Apply hBounded at T1 = parityTT (K+1) (any second arg)
+  have h := hBounded (parityTT (K + 1)) const_false_TT 1 1
+  -- (F_classical_unbounded (parityTT (K+1), 1) (const_false_TT, 1)).1 = parityTT (K+1)
+  -- (by definition of F, regardless of which branch is taken)
+  have h_out_eq : (F_classical_unbounded (parityTT (K + 1), 1) (const_false_TT, 1)).1
+                  = parityTT (K + 1) := by
+    unfold F_classical_unbounded
+    by_cases hb : MCSP (parityTT (K + 1)) 1 ∨ MCSP const_false_TT 1
+    · simp [hb]
+    · simp [hb]
+  rw [h_out_eq] at h
+  -- h : CircuitSize (parityTT (K + 1)) ≤ K, but CircuitSize = CircuitSize_aux
+  -- and h_high : K + 1 ≤ CircuitSize_aux (parityTT (K + 1))
+  have h_chain : K + 1 ≤ K := Nat.le_trans h_high h
+  omega
+
+/-- KEY THEOREM: F_classical_unbounded ALSO doesn't work — it's not
+    PolyTimeCombiner either, despite evading the basic bounded mechanism.
+
+    The catch: while globally unbounded, F is bounded WHEN THE FIRST
+    ARG IS FIXED. The iterated-bounded mechanism (catching such F's)
+    rules it out. -/
+theorem F_classical_unbounded_not_polytime_combiner :
+    ¬ PolyTimeCombiner F_classical_unbounded := by
+  intro hPT
+  -- Use iterated_bounded with k=1, T_hard = parityTT 2 (MCSP-no), K = CC parityTT 2.
+  apply no_polytime_iterated_bounded_or_combiner hPT F_classical_unbounded_is_or_combiner
+    (parityTT 2) 1 parityTT_2_mcsp_no_at_1 1 (CircuitSize_aux (parityTT 2))
+  intro T s
+  -- iteratedSelfReduction F (parityTT 2) 1 1 (T, s) = F (parityTT 2, 1) (T, s)
+  show CircuitSize (iteratedSelfReduction F_classical_unbounded (parityTT 2) 1 1 (T, s)).1
+       ≤ CircuitSize_aux (parityTT 2)
+  -- iteratedSelfReduction F T_hard s_hard 1 = selfReductionStep F T_hard s_hard
+  -- = fun input => F (T_hard, s_hard) input
+  -- So iteratedSelfReduction F (parityTT 2) 1 1 (T, s) = F (parityTT 2, 1) (T, s)
+  -- F_classical_unbounded (parityTT 2, 1) (T, s).1 = parityTT 2 (by def, regardless of branch)
+  have h_eq : (iteratedSelfReduction F_classical_unbounded (parityTT 2) 1 1 (T, s)).1
+              = parityTT 2 := by
+    show (F_classical_unbounded (parityTT 2, 1) (T, s)).1 = parityTT 2
+    unfold F_classical_unbounded
+    by_cases hb : MCSP (parityTT 2) 1 ∨ MCSP T s
+    · simp [hb]
+    · simp [hb]
+  rw [h_eq]
+  rfl
+
+/-- TWO CONCRETE CONSTRUCTIONS, BOTH OBSTRUCTED:
+
+    F_classical: bounded, ruled out by no_polytime_bounded_or_combiner
+    F_classical_unbounded: globally unbounded, ruled out by
+      no_polytime_iterated_bounded_or_combiner
+
+    Both use Classical.choice (require MCSP-oracle). Neither is poly-time.
+    The two impossibility mechanisms together catch BOTH constructions. -/
+theorem both_classical_constructions_obstructed :
+    IsORCombiner F_classical ∧ ¬ PolyTimeCombiner F_classical ∧
+    IsORCombiner F_classical_unbounded ∧ ¬ PolyTimeCombiner F_classical_unbounded :=
+  ⟨F_classical_is_or_combiner, F_classical_not_polytime_combiner,
+   F_classical_unbounded_is_or_combiner, F_classical_unbounded_not_polytime_combiner⟩
+
+end UnboundedConstruction
+
 end ConstructiveOrCombiner
 
 end Barriers.B14
