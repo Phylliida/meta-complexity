@@ -236,47 +236,193 @@ lake build
 
 First build takes ~10 minutes (mathlib download). Incremental builds are fast (~2-3 sec for changed files).
 
+## Literature Pass
+
+Post-formalization, a literature pass on three key papers to determine novelty of joint-vs-min:
+
+### Hitchcock-Pavan (FSTTCS 2015) — `npcmcsp.pdf`
+
+**Main result:** If MCSP is NP-complete under truth-table reductions, then EXP ≠ NP ∩ SIZE(2^nε) and EXP ≠ ZPP (under a tally-hardness hypothesis).
+
+**Technique:** "Parametric honest reductions" — analyze a hypothetical reduction from a hard tally language T to MCSP. On input 0ⁿ (negative for T), at least one query must be both "k-large" (k > nδ) AND a *negative* MCSP instance. The negative instance gives a truth-table with CC > nδ. Combined with poly-time, get P/O(log n) algorithm producing high-CC truth tables → E has high circuit complexity.
+
+**Relation to our work:** *Complementary, not overlapping.*
+- They: **consequences of completeness** (assume hardness → derive lower bounds).
+- Us: **direct impossibility for specific constructions** (concat-style, threshold-independent + max-preserving).
+- They never explicitly address OR-tt closure or combining MCSP instances.
+
+### Allender-Ilango-Vafa (2021) — `ilango.vafa.pdf`
+
+**Main result:** PARITY does NOT AC⁰-many-one reduce to ε(θ)-GapMCSP when ε(θ) = o(θ). Extensions to AC⁰-Turing with O(1) queries and to nᵒ⁽¹⁾ queries.
+
+**Technique:** Random-restriction + block-sensitivity argument. Lemma 6: any NC⁰ reduction from problem Π to ε-GapMCSP forces bs₀(Π|ₙ) < constant. Parity has high block sensitivity, contradicting bs₀ being constant.
+
+**Relation to our work:** *Very different.*
+- They: AC⁰ reductions (a weak class).
+- Us: poly-time many-one (full power).
+- They use **block sensitivity** as the obstruction.
+- We use **Circuit.restrict structural arguments**.
+
+**Interesting overlap:** Both use parity, but for different purposes:
+- Them: parity has high block sensitivity → can't be AC⁰-reduced to GapMCSP.
+- Us: parity has high CircuitSize → witnesses `exists_high_complexity_TT`.
+
+### Murray-Williams (Theory of Computing 2017) — `v013a004.pdf`
+
+Read briefly. Main result: MCSP is NOT NP-hard under local AC⁰ reductions computable in TIME(n^{1/2-ε}). This is the *negative-result-side* counterpart to Hitchcock-Pavan's *consequence-side* result. Both papers are at the AC⁰ / restricted-reduction level.
+
+### Hirahara papers — `TR18-103.pdf`, `TR22-119.pdf`, `551900a968.pdf`
+
+**Not yet read in detail.** These are the papers that contain Hirahara's randomized OR-tt construction (the thing our work is essentially trying to derandomize). Reading these is the **most important remaining literature task** to settle novelty of joint-vs-min:
+- TR18-103: "Non-Disjoint Promise Problems from Meta-Computational View" (CCC 2018)
+- TR22-119: "NP-Hardness of Learning Programs and Partial MCSP" (FOCS 2022)
+- 551900a968: FOCS 2022 paper (likely same as TR22-119)
+
+### Honest novelty assessment (preliminary)
+
+After reading HP and AIV:
+
+The joint-vs-min observation — **"natural combining operations compute joint-CC, not min-CC, which is the structural reason OR-tt to many-one for MCSP is hard"** — is **not explicitly in either paper**. They give complementary results from different angles. Whether Hirahara explicitly addresses this remains to be checked.
+
+**Tentative conclusion**: the framing is folklore-adjacent (people who think about this area surely know it implicitly) but **not formally written up** as far as I can find. The Lean formalization is the concrete artifact.
+
 ## Open Directions (Future Work)
 
-### 1. Resolve any of the 5 remaining axioms
+### Tier 1 — Highest priority
+
+#### 1a. Finish the literature pass (Hirahara papers)
+
+Reading TR18-103, TR22-119, and the FOCS 2022 paper is the **most important next step**. These contain:
+- Hirahara's randomized OR-tt construction
+- The structural arguments that motivated meta-complexity
+- Whether our joint-vs-min framing is explicitly discussed
+
+Once read, we can confidently answer the novelty question and decide between:
+- **Write-up as a research note** (if joint-vs-min is genuinely new framing)
+- **Write-up as a teaching artifact / mathlib contribution** (if folklore)
+
+#### 1b. Formalize Hirahara's randomized OR-tt construction in Lean
+
+This would close the picture beautifully:
+- **Positive side**: OR-MCSP randomized-many-one reduces to MCSP (Hirahara, formalized in Lean)
+- **Negative side**: No specific deterministic concat-style F works (our `no_concat_or_combiner` etc.)
+- **The gap** is exactly the open problem (`joint_vs_min_conjecture`)
+
+This would be a multi-session project but well-scoped. It would also unlock the question: can we *partially* derandomize via specific structural choices?
+
+#### 1c. Submit Boolean Circuit primitives to mathlib
+
+Our `B14_CircuitModel.lean` contains:
+- Inductive `Circuit` type
+- `Circuit.size`, `Circuit.eval`, `Circuit.computes`
+- `Circuit.restrict` with `restrict_size_le` and `restrict_eval`
+- `Circuit.mux`
+- `buildCircuit n T` constructive
+
+These are foundational and currently absent from mathlib (which has TMs but not Boolean circuits). A clean PR adding circuit primitives would benefit the community.
+
+`B14_Parity.lean`'s parity lower bound (`parityFn_circuit_size`) is also a candidate contribution — parity-as-a-canonical-hard-function shows up often in complexity proofs.
+
+### Tier 2 — Medium-term
+
+#### 2a. Resolve any of the 5 remaining axioms
 
 These are genuine open problems. Closing them would be a publishable result:
+- `joint_vs_min_conjecture`: prove MCSP is not OR-tt-many-one closed
+- `no_max_preserving_or_combiner_conjecture`: refinement
+- `no_gap_mcsp_decision_procedure`: Hirahara-style
+- `no_polytime_unbounded_or_combiner_conjecture`: refinement
+- `mcsp_not_in_P`: equivalent to MCSP ∉ P (genuinely hard)
 
-- `joint_vs_min_conjecture`: prove MCSP is not closed under OR-tt to many-one reductions
-- `no_max_preserving_or_combiner_conjecture`: same, for max-preserving F's
-- `no_gap_mcsp_decision_procedure`: Hirahara-style — show Gap-MCSP-additive-O(1) is undecidable in poly-time
-- `no_polytime_unbounded_or_combiner_conjecture`: same as joint_vs_min but specifically poly-time
-- `mcsp_not_in_P`: equivalent to MCSP ∉ P
+#### 2b. Strengthen the structure theorem
 
-### 2. Strengthen the structure theorem
+`polytime_or_combiner_structure` gives necessary conditions on hypothetical OR combiners. Combining with AIV's block-sensitivity arguments might extend characterization. For example:
+- **Hybrid theorem**: under MCSP ∉ P, any poly-time OR-combiner must have unbounded output AND high block sensitivity AND adaptive threshold.
 
-The `polytime_or_combiner_structure` theorem gives necessary conditions on any hypothetical OR combiner. Adding more conditions would tighten the characterization.
+#### 2c. Build out `PolyTimeCombiner` as inductive
 
-### 3. Extend B14_Counting
+`PolyTimeCombiner` is still opaque. Making it inductive (analogous to `PolyTimeAlg`) would tighten further. Constructors would correspond to:
+- Constant combiners
+- Concatenation (then verified non-OR-combiner by our theorems)
+- Bitwise operations
+- Selector-based combinations
 
-`B14_Counting.lean` has groundwork for a cardinality-based proof of `exists_high_complexity_TT` (as an alternative to the parity-based proof). It's currently unused but could be developed for educational purposes.
+This would eliminate the remaining "opaque predicate" slot in the framework.
 
-### 4. Remove axioms in B01-B13
+#### 2d. Connect AIV's parity-block-sensitivity to our parity lower bound
 
-Each barrier file (B01-B13) has its own axioms representing complexity-theoretic content from published research. Some could be turned into theorems with substantial work:
+Both papers use parity as a canonical hard function, but for different reasons. There may be a unified Lean module:
+- **Block sensitivity** (us-style): formalize block sensitivity as a predicate, prove parity has bs = n
+- **Circuit size** (us-style): we have `parityFn_circuit_size : n ≤ c.size`
+- **Connection**: block sensitivity gives lower bounds on certificate complexity, which gives lower bounds on circuit complexity
 
+This would also strengthen B02 (Random-Restriction Depth Barrier), which currently is just axiom-stubs.
+
+### Tier 3 — Longer-term
+
+#### 3a. Apply the axiom-removal methodology to another problem
+
+The arc of "start with vague intuition → sharpen → formalize → remove axioms" generalizes. Candidate problems:
+- **NP vs coNP via proof complexity**: build a Lean blueprint for the Frege hierarchy
+- **NEXP ⊄ ACC⁰** (Williams 2011): formalize a simplified version
+- **Average-case complexity hierarchy**: Bogdanov-Trevisan-style results
+
+Each could become a self-contained Lean formalization following our pattern.
+
+#### 3b. Remove axioms in B01-B13
+
+Each barrier file has its own axioms representing complexity-theoretic content. Some could be turned into theorems with substantial work:
 - B11 (Monotone-Non-Monotone): would need formal monotone circuits + Razborov's CLIQUE bound
 - B07 (Fine-Grained Circularity): requires formal SETH
 - B03 (WCAC): requires formal PH and Feigenbaum-Fortnow argument
+- B05 (Lifting Saturation): would benefit from formal lifting theorems
 
-These are research-grade projects each.
+Each is a research-grade project.
 
-### 5. Connect to other meta-complexity work
+#### 3c. Write a paper / blog post on the methodology
 
-The Hirahara program is the most active "live" direction. Formalizing:
-- Worst-case-to-average-case reduction for partial MCSP
-- Connections to Heuristica elimination
+A short note on "axiom removal as a methodology for formalizing complexity-theory blueprints" could be valuable. It would document:
+- Starting from informal arguments
+- Identifying load-bearing axioms
+- Using inductive types vs opaque predicates
+- mathlib integration patterns
+- The "natural floor" at open problems
 
-Would be a substantial collaborative project.
+This wouldn't claim novel mathematical content but would be useful for others trying similar formalizations.
 
-### 6. Build out PolyTimeCombiner
+#### 3d. Heuristica-elimination connection
 
-`PolyTimeCombiner` is currently opaque. Making it inductive (analogous to `PolyTimeAlg`) would tighten the framework further. Currently the only way to introduce `PolyTimeCombiner F` is via assumption — no concrete combiners are known to be poly-time within the framework.
+Hirahara's program tries to eliminate "Heuristica" (the world where P ≠ NP but NP-easy-on-average). Our framework could be extended:
+- Add Gap-MCSP variants explicitly
+- Connect to the conditional structure (`no_gap_mcsp_decision_procedure`)
+- Show what additional axioms would suffice to derive eliminate-Heuristica conclusions
+
+This is research-frontier work but the Lean infrastructure exists.
+
+### Tier 4 — Speculative / fun
+
+#### 4a. Try formalizing a *positive* result
+
+We've focused on impossibilities. Try formalizing a *positive* result — e.g., a known construction proven correct. Candidates:
+- Hirahara's randomized OR-tt (Tier 1b above is most credible candidate)
+- Selector-variable SAT-OR construction (we have a tiny version; could generalize)
+- Cook-Levin reduction at a careful level
+
+#### 4b. Build interactive teaching materials
+
+The session arc is genuinely illustrative of how research-style formalization works. A guided tour with exercises ("prove `concat_ge_left` yourself given these lemmas...") could be valuable for grad students learning Lean.
+
+### My personal ranking (what I'd most want to do)
+
+In order of personal preference:
+
+1. **Finish Hirahara literature pass** (Tier 1a) — closes the novelty question
+2. **Formalize Hirahara's randomized construction** (Tier 1b) — completes the picture
+3. **Submit Circuit primitives to mathlib** (Tier 1c) — gives back to the community
+4. **Connect parity to block sensitivity in Lean** (Tier 2d) — synthesis across papers
+5. **Apply methodology to NP vs coNP** (Tier 3a) — extends the arc
+
+Item 1 is genuinely most important — without it we can't honestly decide whether to write this up as research-style or teaching-style.
 
 ## Key Insights
 
