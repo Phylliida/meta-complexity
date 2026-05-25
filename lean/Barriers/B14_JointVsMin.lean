@@ -808,6 +808,10 @@ inductive PolyTimeAlg : MCSPAlgorithm → Prop
   | of_arity_check {F : Combiner}
       (_ : PolyTimeCombiner F) (T_hard : TruthTable) (s_hard : Nat) (offset : Nat) :
       PolyTimeAlg (fun T s => (F (T_hard, s_hard) (T, s)).1.arity ≤ s + offset)
+  | of_fn_check {F : Combiner}
+      (_ : PolyTimeCombiner F) (T_hard : TruthTable) (s_hard : Nat)
+      (k : Nat) (b : Bool) :
+      PolyTimeAlg (fun T s => (F (T_hard, s_hard) (T, s)).1.fn k = b)
 
 /-- MCSP ∉ P: no poly-time algorithm correctly decides MCSP.
     This is the standard meta-complexity assumption. -/
@@ -3570,29 +3574,160 @@ theorem F_classical_v4_not_polytime_combiner :
   exact no_polytime_arity_equals_cc_sum_or_combiner hPT (parityTT 2) 1
     (F_classical_v4_has_arity_equals_cc_sum (parityTT 2) 1)
 
-/-- THE FOURTH TIER:
+/-
+  ===============================================================
+  FIFTH CONSTRUCTION: F_v5 evading mechanisms 1-26
+  ===============================================================
 
-    F_v4 demonstrates the moving frontier. We added mechanism 25 to
-    catch F_v3, but F_v4 evades mechanism 25 too — the frontier moved.
+  F_v5 encodes MCSP-status in the OUTPUT TRUTH TABLE's STRUCTURE rather
+  than its arity, CC, or threshold. The truth table at yes-case is the
+  constant-false function; at no-case it's parityTT — these differ at
+  specific bit positions.
 
-    The pattern suggests: there's no "ultimate mechanism." Each candidate
-    construction can encode MCSP-status in increasingly subtle ways,
-    pushing the frontier outward.
+  This evades:
+  - Mechanism 25 (threshold-indicator): threshold = 1 constant, no K works
+  - Mechanism 26 (arity-equals-CC-sum): arity = max(arities) + 2 ≠ CC sum
+  - All bounded mechanisms: output's CC is unbounded
+  - All algebraic, monotonicity, etc.: F is OR-combiner
 
-    This is the deep reason joint-vs-min is open: capturing all such
-    constructions structurally seems to require a genuinely new
-    insight beyond mechanical extensions of PolyTimeAlg. -/
-theorem quartet_of_constructions :
+  CAUGHT BY MECHANISM 27 (new): F.1.fn at specific positions leaks
+  MCSP-status.
+-/
+
+/-- A truth table that's the constant-false function at arbitrary arity. -/
+def const_false_TT_at_arity (n : Nat) : TruthTable :=
+  { arity := n, fn := fun _ => false }
+
+theorem const_false_TT_at_arity_size (n : Nat) :
+    CircuitSize_aux (const_false_TT_at_arity n) ≤ 1 := by
+  apply CircuitSize_aux_min
+  refine ⟨.const false, ?_, ?_⟩
+  · rfl
+  · intro x; rfl
+
+/-- The fifth construction: encodes MCSP-status in the OUTPUT TRUTH TABLE's
+    function values, evading all 26 prior mechanisms. -/
+noncomputable def F_classical_v5 : Combiner :=
+  fun a b =>
+    let m := max a.1.arity b.1.arity + 2
+    if MCSP a.1 a.2 ∨ MCSP b.1 b.2
+    then (const_false_TT_at_arity m, 1)
+    else (parityTT m, 1)
+
+/-- F_v5 is an OR-combiner. -/
+theorem F_classical_v5_is_or_combiner : IsORCombiner F_classical_v5 := by
+  intro T1 T2 s1 s2
+  unfold F_classical_v5
+  by_cases h : MCSP T1 s1 ∨ MCSP T2 s2
+  · simp [h]
+    show MCSP (const_false_TT_at_arity _) 1
+    show CircuitSize_aux (const_false_TT_at_arity _) ≤ 1
+    exact const_false_TT_at_arity_size _
+  · simp [h]
+    show ¬ MCSP (parityTT _) 1
+    show ¬ CircuitSize_aux (parityTT _) ≤ 1
+    have h_high : max T1.arity T2.arity + 2 ≤
+                  CircuitSize_aux (parityTT (max T1.arity T2.arity + 2)) := by
+      have hspec := CircuitSize_aux_spec (parityTT (max T1.arity T2.arity + 2))
+      unfold TruthTable.computableInSize at hspec
+      rw [parityTT_toBoolFn] at hspec
+      obtain ⟨c, hcsize, hccomputes⟩ := hspec
+      exact Nat.le_trans
+        (parityFn_circuit_size (max T1.arity T2.arity + 2) c hccomputes) hcsize
+    omega
+
+/-- MECHANISM 27: F's output truth table's value at a specific bit position
+    serves as an MCSP-indicator. -/
+def HasFnIndicator (F : Combiner) (T_hard : TruthTable) (s_hard : Nat)
+    (k : Nat) (b : Bool) : Prop :=
+  ∀ T s, MCSP T s ↔ (F (T_hard, s_hard) (T, s)).1.fn k = b
+
+/-- IMPOSSIBILITY: F with an fn-indicator + poly-time → MCSP ∈ P. -/
+theorem no_polytime_fn_indicator_or_combiner
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (T_hard : TruthTable) (s_hard : Nat) (k : Nat) (b : Bool)
+    (hIndicator : HasFnIndicator F T_hard s_hard k b) :
+    False := by
+  have hPolyAlg : PolyTimeAlg (fun T s => (F (T_hard, s_hard) (T, s)).1.fn k = b) :=
+    PolyTimeAlg.of_fn_check hPT T_hard s_hard k b
+  have hDec : IsMCSPDecider (fun T s => (F (T_hard, s_hard) (T, s)).1.fn k = b) := by
+    intro T s
+    show (F (T_hard, s_hard) (T, s)).1.fn k = b ↔ HasSmallCircuit T s
+    exact (hIndicator T s).symm
+  exact mcsp_not_in_P _ hPolyAlg hDec
+
+/-- Helper: parityFn at the input "1.testBit" equals true for n ≥ 1.
+    (Since 1 has exactly one bit set at position 0, parity of n bits
+    starting from this input is "1 bit XOR'd in" = true.) -/
+theorem parityFn_one_bit_true (n : Nat) (hn : 1 ≤ n) :
+    parityFn n (fun j => (1 : Nat).testBit j) = true := by
+  induction n with
+  | zero => omega
+  | succ k ih =>
+    show xor ((1 : Nat).testBit k) (parityFn k _) = true
+    by_cases hk : k = 0
+    · subst hk
+      decide
+    · have hk1 : 1 ≤ k := Nat.one_le_iff_ne_zero.mpr hk
+      have hk_tb : (1 : Nat).testBit k = false := by
+        have h1 : (1 : Nat) = 2^0 := rfl
+        rw [h1, Nat.testBit_two_pow]
+        exact decide_eq_false (by omega)
+      rw [hk_tb, ih hk1]
+      decide
+
+/-- F_v5 has an fn-indicator at position 1 with b = false. -/
+theorem F_classical_v5_has_fn_indicator :
+    HasFnIndicator F_classical_v5 (parityTT 2) 1 1 false := by
+  intro T s
+  unfold F_classical_v5
+  by_cases h : MCSP (parityTT 2) 1 ∨ MCSP T s
+  · simp [h]
+    -- F.1 = const_false_TT_at_arity m, .fn 1 = false. Always TRUE on both sides.
+    constructor
+    · intro _; rfl
+    · intro _
+      cases h with
+      | inl hcontra => exact absurd hcontra parityTT_2_mcsp_no_at_1
+      | inr hr => exact hr
+  · simp [h]
+    -- Goal: MCSP T s ↔ (parityTT _).fn 1 = false
+    have hNo_T : ¬ MCSP T s := fun hT => h (Or.inr hT)
+    have hm_ge_1 : 1 ≤ max (parityTT 2).arity T.arity + 2 := by omega
+    have hPar1_true : parityFn (max (parityTT 2).arity T.arity + 2)
+                                (fun j => (1 : Nat).testBit j) = true :=
+      parityFn_one_bit_true _ hm_ge_1
+    constructor
+    · intro hT; exact absurd hT hNo_T
+    · intro hf
+      have : parityFn (max (parityTT 2).arity T.arity + 2)
+                      (fun j => (1 : Nat).testBit j) = false := hf
+      rw [hPar1_true] at this
+      exact absurd this (by decide)
+
+/-- F_v5 is NOT poly-time-combiner — caught by mechanism 27. -/
+theorem F_classical_v5_not_polytime_combiner :
+    ¬ PolyTimeCombiner F_classical_v5 := by
+  intro hPT
+  exact no_polytime_fn_indicator_or_combiner hPT (parityTT 2) 1 1 false
+    F_classical_v5_has_fn_indicator
+
+/-- THE QUINTET: all five constructions, all caught CONCRETELY (no
+    conjecture). Each evades the previous mechanism and is caught by
+    a new one. -/
+theorem quintet_of_constructions :
     (IsORCombiner F_classical ∧ ¬ PolyTimeCombiner F_classical) ∧
     (IsORCombiner F_classical_unbounded ∧ ¬ PolyTimeCombiner F_classical_unbounded) ∧
     (IsORCombiner F_classical_genuinely_unbounded ∧
      ¬ PolyTimeCombiner F_classical_genuinely_unbounded) ∧
-    (IsORCombiner F_classical_v4 ∧ ¬ PolyTimeCombiner F_classical_v4) :=
+    (IsORCombiner F_classical_v4 ∧ ¬ PolyTimeCombiner F_classical_v4) ∧
+    (IsORCombiner F_classical_v5 ∧ ¬ PolyTimeCombiner F_classical_v5) :=
   ⟨⟨F_classical_is_or_combiner, F_classical_not_polytime_combiner⟩,
    ⟨F_classical_unbounded_is_or_combiner, F_classical_unbounded_not_polytime_combiner⟩,
    ⟨F_classical_genuinely_unbounded_is_or_combiner,
     F_classical_genuinely_unbounded_not_polytime_combiner⟩,
-   ⟨F_classical_v4_is_or_combiner, F_classical_v4_not_polytime_combiner⟩⟩
+   ⟨F_classical_v4_is_or_combiner, F_classical_v4_not_polytime_combiner⟩,
+   ⟨F_classical_v5_is_or_combiner, F_classical_v5_not_polytime_combiner⟩⟩
 
 end GenuinelyUnboundedConstruction
 
