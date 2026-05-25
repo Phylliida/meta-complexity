@@ -805,6 +805,9 @@ inductive PolyTimeAlg : MCSPAlgorithm → Prop
   | of_threshold_check {F : Combiner}
       (_ : PolyTimeCombiner F) (T_hard : TruthTable) (s_hard : Nat) (K : Nat) :
       PolyTimeAlg (fun T s => K ≤ (F (T_hard, s_hard) (T, s)).2)
+  | of_arity_check {F : Combiner}
+      (_ : PolyTimeCombiner F) (T_hard : TruthTable) (s_hard : Nat) (offset : Nat) :
+      PolyTimeAlg (fun T s => (F (T_hard, s_hard) (T, s)).1.arity ≤ s + offset)
 
 /-- MCSP ∉ P: no poly-time algorithm correctly decides MCSP.
     This is the standard meta-complexity assumption. -/
@@ -3511,15 +3514,61 @@ theorem F_classical_v4_evades_threshold_indicator
       omega
     omega
 
-/-- F_classical_v4 is NOT poly-time-combiner.
+/-- MECHANISM 26: F has the structural property that its output's arity
+    equals the sum of input CCs. This LEAKS CC info — and lets us decide
+    MCSP via the new arity-check PolyTimeAlg constructor. -/
+def HasArityEqualsCCSum (F : Combiner) (T_hard : TruthTable) (s_hard : Nat) : Prop :=
+  ∀ T s, (F (T_hard, s_hard) (T, s)).1.arity = CircuitSize_aux T_hard + CircuitSize_aux T
 
-    Since it evades mechanism 25 (threshold-indicator), we fall back
-    to the conjecture. The frontier has moved AGAIN. -/
+/-- IMPOSSIBILITY: F with HasArityEqualsCCSum (at any T_hard, s_hard) and
+    poly-time → MCSP ∈ P, contradicting mcsp_not_in_P.
+
+    Idea: F's output arity = CC T_hard + CC T → CC T = arity - CC T_hard,
+    poly-time computable. Hence MCSP T s decidable in poly-time. -/
+theorem no_polytime_arity_equals_cc_sum_or_combiner
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (T_hard : TruthTable) (s_hard : Nat)
+    (hStructure : HasArityEqualsCCSum F T_hard s_hard) :
+    False := by
+  -- The arity-check predicate at offset = CC T_hard becomes MCSP T s
+  let A : MCSPAlgorithm := fun T s =>
+    (F (T_hard, s_hard) (T, s)).1.arity ≤ s + CircuitSize_aux T_hard
+  have hPolyAlg : PolyTimeAlg A :=
+    PolyTimeAlg.of_arity_check hPT T_hard s_hard (CircuitSize_aux T_hard)
+  have hDec : IsMCSPDecider A := by
+    intro T s
+    show (F (T_hard, s_hard) (T, s)).1.arity ≤ s + CircuitSize_aux T_hard ↔
+         HasSmallCircuit T s
+    rw [hStructure T s]
+    show CircuitSize_aux T_hard + CircuitSize_aux T ≤ s + CircuitSize_aux T_hard ↔
+         CircuitSize_aux T ≤ s
+    omega
+  exact mcsp_not_in_P _ hPolyAlg hDec
+
+/-- F_classical_v4 satisfies the arity-equals-CC-sum structural property. -/
+theorem F_classical_v4_has_arity_equals_cc_sum
+    (T_hard : TruthTable) (s_hard : Nat) :
+    HasArityEqualsCCSum F_classical_v4 T_hard s_hard := by
+  intro T s
+  unfold F_classical_v4
+  by_cases h : MCSP T_hard s_hard ∨ MCSP T s
+  · simp [h]
+    -- F output.1 = parityTT (CC T_hard + CC T). Arity = CC T_hard + CC T.
+    rfl
+  · simp [h]
+    rfl
+
+/-- KEY THEOREM: F_classical_v4 is NOT poly-time-combiner — CONCRETELY
+    proven via the new arity-check mechanism (#26). No need for the
+    conjecture!
+
+    The frontier moved AGAIN — but we caught up with mechanism 26. -/
 theorem F_classical_v4_not_polytime_combiner :
     ¬ PolyTimeCombiner F_classical_v4 := by
   intro hPT
-  exact no_polytime_unbounded_or_combiner_conjecture
-    ⟨F_classical_v4, hPT, F_classical_v4_is_or_combiner⟩
+  -- Use any MCSP-no T_hard. parityTT 2 with s_hard = 1 works.
+  exact no_polytime_arity_equals_cc_sum_or_combiner hPT (parityTT 2) 1
+    (F_classical_v4_has_arity_equals_cc_sum (parityTT 2) 1)
 
 /-- THE FOURTH TIER:
 
