@@ -2643,4 +2643,63 @@ theorem no_mcsp_non_associative_or_combiner
 
 end AssociativityImpossibility
 
+/-
+  ===============================================================
+  ABSORPTION IMPOSSIBILITY: yet another algebraic lever
+  ===============================================================
+
+  OR absorbs: a ∨ (a ∨ b) = a ∨ b. Therefore any OR-combiner must
+  satisfy MCSP-absorption: F(a, F(a, b)) and F(a, b) have the same
+  MCSP-status.
+
+  An F failing MCSP-absorption is not an OR-combiner.
+-/
+
+section AbsorptionImpossibility
+
+/-- Helper: apply IsORCombiner with explicit first-arg components (avoids
+    Prod-eta issues when rewriting). -/
+theorem isORCombiner_apply_left {F : Combiner} (hor : IsORCombiner F)
+    (T1 : TruthTable) (s1 : Nat) (b : TruthTable × Nat) :
+    MCSP (F (T1, s1) b).1 (F (T1, s1) b).2 ↔ MCSP T1 s1 ∨ MCSP b.1 b.2 := by
+  obtain ⟨T2, s2⟩ := b
+  exact hor T1 T2 s1 s2
+
+set_option maxHeartbeats 800000 in
+/-- POSITIVE: Any OR-combiner is MCSP-absorbing. -/
+theorem or_combiner_implies_mcsp_absorbing
+    {F : Combiner} (hor : IsORCombiner F) :
+    ∀ a b : TruthTable × Nat,
+      MCSP (F a (F a b)).1 (F a (F a b)).2 ↔
+      MCSP (F a b).1 (F a b).2 := by
+  rintro ⟨T1, s1⟩ ⟨T2, s2⟩
+  have h_F_ab : MCSP (F (T1, s1) (T2, s2)).1 (F (T1, s1) (T2, s2)).2 ↔
+                MCSP T1 s1 ∨ MCSP T2 s2 := hor T1 T2 s1 s2
+  have h_outer := isORCombiner_apply_left hor T1 s1 (F (T1, s1) (T2, s2))
+  rw [h_outer, h_F_ab]
+  constructor
+  · rintro (h | h | h)
+    · exact Or.inl h
+    · exact Or.inl h
+    · exact Or.inr h
+  · rintro (h | h)
+    · exact Or.inl h
+    · exact Or.inr (Or.inr h)
+
+/-- F is MCSP-non-absorbing: F's output's MCSP at (a, F(a, b)) differs
+    from MCSP at (a, b) for some input pair. -/
+def McspNotAbsorbing (F : Combiner) : Prop :=
+  ∃ a b, ¬ (MCSP (F a (F a b)).1 (F a (F a b)).2 ↔
+            MCSP (F a b).1 (F a b).2)
+
+/-- IMPOSSIBILITY: F that's MCSP-non-absorbing is not an OR-combiner. -/
+theorem no_mcsp_non_absorbing_or_combiner
+    {F : Combiner} (h : McspNotAbsorbing F) :
+    ¬ IsORCombiner F := by
+  intro hor
+  obtain ⟨a, b, hne⟩ := h
+  exact hne (or_combiner_implies_mcsp_absorbing hor a b)
+
+end AbsorptionImpossibility
+
 end Barriers.B14
