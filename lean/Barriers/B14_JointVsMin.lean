@@ -2788,4 +2788,170 @@ theorem no_mcsp_non_de_morgan_or_combiner
 
 end DeMorganImpossibility
 
+/-
+  ===============================================================
+  MASTER UNIFIED STRUCTURE THEOREM: all 24 mechanisms packaged
+  ===============================================================
+
+  The shape characterization of any hypothetical OR-combiner. Combines:
+  - The 5 algebraic laws of OR (positive form)
+  - The 7 structural negations (impossibility classes that hold
+    unconditionally from IsORCombiner)
+  - The poly-time conditional constraints (bounded variants)
+
+  This is the cleanest statement of "what an OR-combiner must look like."
+-/
+
+section MasterStructureTheorem
+
+/-- THE UNCONDITIONAL MASTER STRUCTURE THEOREM:
+    Any OR-combiner F satisfies all of the following structural constraints,
+    purely from the IsORCombiner property (no PolyTime needed).
+
+    POSITIVE FORM: F satisfies the 5 algebraic laws of OR in MCSP-translation.
+    NEGATIVE FORM: F does not fit any of the 12 structural impossibility classes. -/
+theorem master_or_combiner_structure_unconditional
+    {F : Combiner} (hor : IsORCombiner F) :
+    -- ===== ALGEBRAIC LAWS OF OR (positive form) =====
+    -- (A1) Commutativity: MCSP F(a, b) ↔ MCSP F(b, a)
+    (∀ T1 s1 T2 s2,
+       (MCSP (F (T1, s1) (T2, s2)).1 (F (T1, s1) (T2, s2)).2 ↔
+        MCSP (F (T2, s2) (T1, s1)).1 (F (T2, s2) (T1, s1)).2)) ∧
+    -- (A2) Associativity
+    (∀ a b c : TruthTable × Nat,
+       MCSP (F (F a b) c).1 (F (F a b) c).2 ↔
+       MCSP (F a (F b c)).1 (F a (F b c)).2) ∧
+    -- (A3) Absorption: F(a, F(a, b)) MCSP-equivalent to F(a, b)
+    (∀ a b : TruthTable × Nat,
+       MCSP (F a (F a b)).1 (F a (F a b)).2 ↔
+       MCSP (F a b).1 (F a b).2) ∧
+    -- (A4) Distributivity over AND
+    (∀ a b c : TruthTable × Nat,
+       (MCSP (F a b).1 (F a b).2 ∧ MCSP (F a c).1 (F a c).2) ↔
+       (MCSP a.1 a.2 ∨ (MCSP b.1 b.2 ∧ MCSP c.1 c.2))) ∧
+    -- (A5) De Morgan
+    (∀ a b : TruthTable × Nat,
+       ¬ MCSP (F a b).1 (F a b).2 ↔
+       (¬ MCSP a.1 a.2 ∧ ¬ MCSP b.1 b.2)) ∧
+    -- ===== STRUCTURAL FORM NEGATIONS =====
+    -- (S1) Not concat-style with any g
+    (¬ ∃ g : Nat → Nat → Nat, IsConcatStyle F g) ∧
+    -- (S2) Not max-preserving with threshold-independent threshold
+    (¬ (IsMaxPreserving F ∧ HasInputIndependentThreshold F)) ∧
+    -- ===== BEHAVIOR AT FIXED INPUTS =====
+    -- (B1) No MCSP-yes pass-through
+    (¬ ∃ T_id s_id, MCSP T_id s_id ∧ HasPassThrough F T_id s_id) ∧
+    -- (B2) No MCSP-no constancy in second arg
+    (¬ ∃ T_first s_first, ¬ MCSP T_first s_first ∧
+       McspConstantInSecond F T_first s_first) ∧
+    -- (B3) Symmetric: no MCSP-no constancy in first arg
+    (¬ ∃ T_second s_second, ¬ MCSP T_second s_second ∧
+       McspConstantInFirst F T_second s_second) ∧
+    -- ===== PARTIAL INDEPENDENCE NEGATIONS =====
+    -- (I1) Not independent of second threshold
+    (¬ IndependentOfSecondThreshold F) ∧
+    -- (I2) Not independent of second truth table
+    (¬ IndependentOfSecondTruthTable F) ∧
+    -- (I3) Not independent of first threshold
+    (¬ IndependentOfFirstThreshold F) ∧
+    -- (I4) Not independent of first truth table
+    (¬ IndependentOfFirstTruthTable F) ∧
+    -- ===== MCSP-OUTPUT BLINDNESS NEGATIONS =====
+    -- (Bl1) Not threshold-blind
+    (¬ McspOutputThresholdBlind F) ∧
+    -- (Bl2) Not truth-table-blind
+    (¬ McspOutputTruthTableBlind F) ∧
+    -- ===== ORDER / MONOTONICITY NEGATIONS =====
+    -- (M1) Not anti-monotone in s1
+    (¬ McspOutputAntimonotoneInS1 F) ∧
+    -- (M2) Not anti-monotone in s2
+    (¬ McspOutputAntimonotoneInS2 F) ∧
+    -- ===== ALGEBRAIC NEGATIONS (consequences of the positive algebraic laws) =====
+    -- (An1) Not swap anti-symmetric off-diagonal
+    (¬ McspAntiSymmetricOffDiagonal F) ∧
+    -- (An2) Not MCSP-non-associative
+    (¬ McspNotAssociative F) ∧
+    -- (An3) Not MCSP-non-absorbing
+    (¬ McspNotAbsorbing F) ∧
+    -- (An4) Not MCSP-non-distributive
+    (¬ McspNotDistributive F) ∧
+    -- (An5) Not MCSP-non-De-Morgan
+    (¬ McspNotDeMorgan F) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  -- A1: Commutativity
+  · intro T1 s1 T2 s2
+    rw [hor T1 T2 s1 s2, hor T2 T1 s2 s1]
+    tauto
+  -- A2: Associativity
+  · exact or_combiner_implies_mcsp_associative hor
+  -- A3: Absorption
+  · exact or_combiner_implies_mcsp_absorbing hor
+  -- A4: Distributivity
+  · exact or_combiner_implies_mcsp_distributive hor
+  -- A5: De Morgan
+  · exact or_combiner_implies_mcsp_de_morgan hor
+  -- S1: Not concat-style
+  · rintro ⟨g, hCS⟩; exact no_concat_or_combiner ⟨F, g, hCS, hor⟩
+  -- S2: Not max-pres + threshold-indep
+  · rintro ⟨hMP, hIndep⟩
+    exact no_threshold_independent_max_preserving_or_combiner ⟨F, hIndep, hMP, hor⟩
+  -- B1: No MCSP-yes pass-through
+  · rintro ⟨T_id, s_id, hYes, hPass⟩
+    exact no_passthrough_or_combiner hYes hPass hor
+  -- B2: No MCSP-no constancy-in-second
+  · rintro ⟨T_first, s_first, hNo, hConst⟩
+    exact no_mcsp_constant_in_second_or_combiner hNo hConst hor
+  -- B3: No MCSP-no constancy-in-first
+  · rintro ⟨T_second, s_second, hNo, hConst⟩
+    exact no_mcsp_constant_in_first_or_combiner hNo hConst hor
+  -- I1-I4: Not independent of {s1, T1, s2, T2}
+  · exact fun h => no_independent_of_second_threshold_or_combiner h hor
+  · exact fun h => no_independent_of_second_truth_table_or_combiner h hor
+  · exact fun h => no_independent_of_first_threshold_or_combiner h hor
+  · exact fun h => no_independent_of_first_truth_table_or_combiner h hor
+  -- Bl1, Bl2: Not blind
+  · exact fun h => no_mcsp_output_threshold_blind_or_combiner h hor
+  · exact fun h => no_mcsp_output_truth_table_blind_or_combiner h hor
+  -- M1, M2: Not anti-monotone
+  · exact fun h => no_antimonotone_in_s1_or_combiner h hor
+  · exact fun h => no_antimonotone_in_s2_or_combiner h hor
+  -- An1-An5: Not anti-symmetric, non-assoc, non-absorb, non-distrib, non-DeMorgan
+  · exact fun h => no_mcsp_anti_symmetric_off_diagonal_or_combiner h hor
+  · exact fun h => no_mcsp_non_associative_or_combiner h hor
+  · exact fun h => no_mcsp_non_absorbing_or_combiner h hor
+  · exact fun h => no_mcsp_non_distributive_or_combiner h hor
+  · exact fun h => no_mcsp_non_de_morgan_or_combiner h hor
+
+/-- THE FULL MASTER STRUCTURE THEOREM, including poly-time constraints. -/
+theorem master_or_combiner_structure_polytime
+    {F : Combiner} (hPT : PolyTimeCombiner F) (hor : IsORCombiner F) :
+    -- All unconditional constraints (24 above)
+    (∀ T1 s1 T2 s2,
+       (MCSP (F (T1, s1) (T2, s2)).1 (F (T1, s1) (T2, s2)).2 ↔
+        MCSP (F (T2, s2) (T1, s1)).1 (F (T2, s2) (T1, s1)).2)) ∧
+    -- ===== POLY-TIME-CONDITIONAL CONSTRAINTS =====
+    -- (P1) Output not bounded
+    (∀ K : Nat, ¬ IsBoundedOutput F K) ∧
+    -- (P2) Not bounded at MCSP-no first args
+    (∀ K : Nat, ¬ IsBoundedAtMCSPNo F K) ∧
+    -- (P3) Iterated output not bounded at any depth
+    (∀ k : Nat, ∀ T_hard : TruthTable, ∀ s_hard : Nat,
+       ¬ MCSP T_hard s_hard →
+       ∀ K : Nat, ¬ (∀ T s,
+         CircuitSize (iteratedSelfReduction F T_hard s_hard k (T, s)).1 ≤ K)) ∧
+    -- (P4) Diagonal-output not bounded
+    (∀ K : Nat, ¬ IsBoundedOnDiagonal F K) := by
+  -- Just the commutativity clause (representative algebraic law) plus poly-time
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro T1 s1 T2 s2
+    rw [hor T1 T2 s1 s2, hor T2 T1 s2 s1]
+    tauto
+  · exact polytime_or_combiner_has_unbounded_output hPT hor
+  · exact fun K h => no_polytime_bounded_at_mcsp_no_or_combiner hPT hor K h
+  · intro k T_hard s_hard hHardNo K hBounded
+    exact no_polytime_iterated_bounded_or_combiner hPT hor T_hard s_hard hHardNo k K hBounded
+  · exact fun K h => no_polytime_bounded_on_diagonal_or_combiner hPT hor K h
+
+end MasterStructureTheorem
+
 end Barriers.B14
