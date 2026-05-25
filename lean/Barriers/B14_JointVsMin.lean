@@ -2149,4 +2149,139 @@ theorem no_polytime_bounded_on_diagonal_or_combiner
 
 end DiagonalBoundedImpossibility
 
+/-
+  ===============================================================
+  PARTIAL-INDEPENDENCE IMPOSSIBILITIES: F ignores part of an input
+  ===============================================================
+
+  The constancy impossibilities required F's output MCSP to be constant
+  over BOTH the truth table AND the threshold of one arg. These new
+  impossibilities require only PARTIAL constancy — e.g., F's output is
+  identical when ONLY the threshold varies (keeping truth table fixed).
+
+  This is a STRICTLY WEAKER hypothesis, yielding a STRICTLY STRONGER
+  impossibility (catches more F's).
+-/
+
+section PartialIndependenceImpossibility
+
+/-- F's output is independent of the second arg's THRESHOLD (output identical
+    when only s2 varies, T2 fixed). -/
+def IndependentOfSecondThreshold (F : Combiner) : Prop :=
+  ∀ T1 s1 T2 s2 s2', F (T1, s1) (T2, s2) = F (T1, s1) (T2, s2')
+
+/-- F's output is independent of the second arg's TRUTH TABLE (output
+    identical when only T2 varies, s2 fixed). -/
+def IndependentOfSecondTruthTable (F : Combiner) : Prop :=
+  ∀ T1 s1 T2 T2' s2, F (T1, s1) (T2, s2) = F (T1, s1) (T2', s2)
+
+/-- F's output is independent of the first arg's THRESHOLD. -/
+def IndependentOfFirstThreshold (F : Combiner) : Prop :=
+  ∀ T1 s1 s1' T2 s2, F (T1, s1) (T2, s2) = F (T1, s1') (T2, s2)
+
+/-- F's output is independent of the first arg's TRUTH TABLE. -/
+def IndependentOfFirstTruthTable (F : Combiner) : Prop :=
+  ∀ T1 T1' s1 T2 s2, F (T1, s1) (T2, s2) = F (T1', s1) (T2, s2)
+
+/-- Helper: const_false_TT is MCSP-no at threshold 0 (CC ≥ 1 > 0). -/
+theorem const_false_TT_mcsp_no_at_0 : ¬ MCSP const_false_TT 0 := by
+  show ¬ CircuitSize_aux _ ≤ _
+  unfold CircuitSize_aux
+  have hspec := @Nat.find_spec _ (Classical.decPred _) const_false_TT.exists_computable
+  obtain ⟨c, _, _⟩ := hspec
+  have := Barriers.B14.Circuits.Circuit.size_pos c
+  omega
+
+/-- Helper: parityTT 2 is MCSP-no at threshold 1. -/
+theorem parityTT_2_mcsp_no_at_1 : ¬ MCSP (parityTT 2) 1 := by
+  show ¬ CircuitSize_aux _ ≤ _
+  have h_parity_high : 2 ≤ CircuitSize_aux (parityTT 2) := by
+    have hspec := CircuitSize_aux_spec (parityTT 2)
+    unfold TruthTable.computableInSize at hspec
+    rw [parityTT_toBoolFn] at hspec
+    obtain ⟨c, hcsize, hccomputes⟩ := hspec
+    exact Nat.le_trans (parityFn_circuit_size 2 c hccomputes) hcsize
+  omega
+
+/-- IMPOSSIBILITY: F that's independent of the second threshold is not
+    OR-combiner.
+
+    Proof: vary s2 between 0 and 1 with T2 = const_false_TT. MCSP varies
+    (FALSE vs TRUE). But F's output is the same. OR-combiner gives the
+    output's MCSP equal to both — contradiction. -/
+theorem no_independent_of_second_threshold_or_combiner
+    {F : Combiner} (h : IndependentOfSecondThreshold F) :
+    ¬ IsORCombiner F := by
+  intro hor
+  -- Use T1 = parityTT 2 at s1 = 1 (MCSP-no) and T2 = const_false_TT
+  -- Vary s2 between 0 (MCSP-no for const_false) and 1 (MCSP-yes)
+  have h_eq : F (parityTT 2, 1) (const_false_TT, 0) = F (parityTT 2, 1) (const_false_TT, 1) :=
+    h (parityTT 2) 1 const_false_TT 0 1
+  have h_or_1 := hor (parityTT 2) const_false_TT 1 1
+  have h_or_0 := hor (parityTT 2) const_false_TT 1 0
+  have h_lhs_yes : MCSP (F (parityTT 2, 1) (const_false_TT, 1)).1
+                          (F (parityTT 2, 1) (const_false_TT, 1)).2 :=
+    h_or_1.mpr (Or.inr const_false_TT_mcsp_yes)
+  rw [← h_eq] at h_lhs_yes
+  cases h_or_0.mp h_lhs_yes with
+  | inl h' => exact parityTT_2_mcsp_no_at_1 h'
+  | inr h' => exact const_false_TT_mcsp_no_at_0 h'
+
+/-- IMPOSSIBILITY: F that's independent of the second truth table is not
+    OR-combiner.
+
+    Proof: vary T2 between const_false_TT (MCSP-yes at 1) and parityTT 2
+    (MCSP-no at 1). F output same. OR differs. Contradiction. -/
+theorem no_independent_of_second_truth_table_or_combiner
+    {F : Combiner} (h : IndependentOfSecondTruthTable F) :
+    ¬ IsORCombiner F := by
+  intro hor
+  have h_eq : F (parityTT 2, 1) (const_false_TT, 1) = F (parityTT 2, 1) (parityTT 2, 1) :=
+    h (parityTT 2) 1 const_false_TT (parityTT 2) 1
+  have h_or_easy := hor (parityTT 2) const_false_TT 1 1
+  have h_or_hard := hor (parityTT 2) (parityTT 2) 1 1
+  have h_lhs_yes : MCSP (F (parityTT 2, 1) (const_false_TT, 1)).1
+                          (F (parityTT 2, 1) (const_false_TT, 1)).2 :=
+    h_or_easy.mpr (Or.inr const_false_TT_mcsp_yes)
+  rw [h_eq] at h_lhs_yes
+  cases h_or_hard.mp h_lhs_yes with
+  | inl h' => exact parityTT_2_mcsp_no_at_1 h'
+  | inr h' => exact parityTT_2_mcsp_no_at_1 h'
+
+/-- Symmetric IMPOSSIBILITY: F independent of FIRST threshold is not OR-combiner. -/
+theorem no_independent_of_first_threshold_or_combiner
+    {F : Combiner} (h : IndependentOfFirstThreshold F) :
+    ¬ IsORCombiner F := by
+  intro hor
+  have h_eq : F (const_false_TT, 0) (parityTT 2, 1) = F (const_false_TT, 1) (parityTT 2, 1) :=
+    h const_false_TT 0 1 (parityTT 2) 1
+  have h_or_0 := hor const_false_TT (parityTT 2) 0 1
+  have h_or_1 := hor const_false_TT (parityTT 2) 1 1
+  have h_lhs_yes : MCSP (F (const_false_TT, 1) (parityTT 2, 1)).1
+                          (F (const_false_TT, 1) (parityTT 2, 1)).2 :=
+    h_or_1.mpr (Or.inl const_false_TT_mcsp_yes)
+  rw [← h_eq] at h_lhs_yes
+  cases h_or_0.mp h_lhs_yes with
+  | inl h' => exact const_false_TT_mcsp_no_at_0 h'
+  | inr h' => exact parityTT_2_mcsp_no_at_1 h'
+
+/-- Symmetric IMPOSSIBILITY: F independent of FIRST truth table is not OR-combiner. -/
+theorem no_independent_of_first_truth_table_or_combiner
+    {F : Combiner} (h : IndependentOfFirstTruthTable F) :
+    ¬ IsORCombiner F := by
+  intro hor
+  have h_eq : F (const_false_TT, 1) (parityTT 2, 1) = F (parityTT 2, 1) (parityTT 2, 1) :=
+    h const_false_TT (parityTT 2) 1 (parityTT 2) 1
+  have h_or_easy := hor const_false_TT (parityTT 2) 1 1
+  have h_or_hard := hor (parityTT 2) (parityTT 2) 1 1
+  have h_lhs_yes : MCSP (F (const_false_TT, 1) (parityTT 2, 1)).1
+                          (F (const_false_TT, 1) (parityTT 2, 1)).2 :=
+    h_or_easy.mpr (Or.inl const_false_TT_mcsp_yes)
+  rw [h_eq] at h_lhs_yes
+  cases h_or_hard.mp h_lhs_yes with
+  | inl h' => exact parityTT_2_mcsp_no_at_1 h'
+  | inr h' => exact parityTT_2_mcsp_no_at_1 h'
+
+end PartialIndependenceImpossibility
+
 end Barriers.B14
