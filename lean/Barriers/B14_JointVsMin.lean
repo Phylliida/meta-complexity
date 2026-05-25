@@ -1988,6 +1988,44 @@ theorem no_polytime_iterated_bounded_or_combiner
   -- 3. Contradiction with mcsp_not_in_P
   exact mcsp_not_in_P _ hPolyAlg hDecider
 
+/-- F is "bounded at MCSP-no first args": F's output truth table has CC ≤ K
+    whenever the first input is MCSP-no.
+
+    STRICTLY WEAKER than IsBoundedOutput (which requires bounded everywhere).
+    Therefore ruling this out is STRICTLY STRONGER. -/
+def IsBoundedAtMCSPNo (F : Combiner) (K : Nat) : Prop :=
+  ∀ T_hard : TruthTable, ∀ s_hard : Nat, ¬ MCSP T_hard s_hard →
+    ∀ T s, CircuitSize_aux (F (T_hard, s_hard) (T, s)).1 ≤ K
+
+/-- Implication: bounded everywhere implies bounded at MCSP-no first args. -/
+theorem IsBoundedOutput_implies_IsBoundedAtMCSPNo
+    {F : Combiner} {K : Nat} (h : IsBoundedOutput F K) : IsBoundedAtMCSPNo F K := by
+  intro T_hard s_hard _ T s
+  exact h T_hard T s_hard s
+
+/-- STRENGTHENED BOUNDED IMPOSSIBILITY: no poly-time OR-combiner is bounded
+    at MCSP-no first args. This is strictly stronger than the
+    no_polytime_bounded_or_combiner result (which uses the stronger
+    IsBoundedOutput condition). -/
+theorem no_polytime_bounded_at_mcsp_no_or_combiner
+    {F : Combiner} (hPT : PolyTimeCombiner F) (hor : IsORCombiner F) (K : Nat) :
+    ¬ IsBoundedAtMCSPNo F K := by
+  intro hBounded
+  -- Use parityTT 2 as the MCSP-no T_hard at s_hard = 1
+  have h_parity_high : 2 ≤ CircuitSize_aux (parityTT 2) := by
+    have hspec := CircuitSize_aux_spec (parityTT 2)
+    unfold TruthTable.computableInSize at hspec
+    rw [parityTT_toBoolFn] at hspec
+    obtain ⟨c, hcsize, hccomputes⟩ := hspec
+    exact Nat.le_trans (parityFn_circuit_size 2 c hccomputes) hcsize
+  have h_parity_no : ¬ MCSP (parityTT 2) 1 := by
+    show ¬ CircuitSize_aux _ ≤ _
+    omega
+  -- Apply no_polytime_iterated_bounded_or_combiner with k=1
+  apply no_polytime_iterated_bounded_or_combiner hPT hor (parityTT 2) 1 h_parity_no 1 K
+  intro T s
+  exact hBounded (parityTT 2) 1 h_parity_no T s
+
 /-- STRENGTHENED STRUCTURE THEOREM (strongest version, including iterated
     bounded constraint).
 
