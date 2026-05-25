@@ -1643,6 +1643,88 @@ theorem F_proj_second_not_or_combiner : ¬ IsORCombiner F_proj_second :=
   no_passthrough_or_combiner const_false_TT_mcsp_yes
     (F_proj_second_pass_through const_false_TT 1)
 
+/-
+  ===============================================================
+  ITERATED SELF-REDUCTION: a chain of MCSP-equivalent instances
+  ===============================================================
+
+  The characterization theorem says: at an MCSP-no first arg (T_hard,
+  s_hard), F's output's MCSP MIRRORS the second arg's MCSP. This makes
+  F (with T_hard fixed in the first slot) a many-one self-reduction
+  of MCSP.
+
+  ITERATING this self-reduction k times yields a chain of MCSP-equivalent
+  instances. The chain preserves MCSP-membership at every step. If F is
+  poly-time AND its k-step iteration outputs are bounded (CC ≤ K), the
+  iterated derived decider is a poly-time MCSP decider — contradiction.
+
+  This strengthens `no_polytime_bounded_or_combiner` (the 2-input case)
+  to its full iterated form.
+-/
+
+/-- One step of self-reduction: applies F with (T_hard, s_hard) fixed in
+    the first arg. -/
+def selfReductionStep (F : Combiner) (T_hard : TruthTable) (s_hard : Nat) :
+    TruthTable × Nat → TruthTable × Nat :=
+  fun input => F (T_hard, s_hard) input
+
+/-- Self-reduction preserves MCSP-membership at MCSP-no T_hard. -/
+theorem selfReductionStep_preserves_MCSP
+    {F : Combiner} (hor : IsORCombiner F)
+    {T_hard : TruthTable} {s_hard : Nat} (hHardNo : ¬ MCSP T_hard s_hard)
+    (T : TruthTable) (s : Nat) :
+    MCSP (selfReductionStep F T_hard s_hard (T, s)).1
+         (selfReductionStep F T_hard s_hard (T, s)).2 ↔ MCSP T s := by
+  show MCSP (F (T_hard, s_hard) (T, s)).1 (F (T_hard, s_hard) (T, s)).2 ↔ _
+  have h := hor T_hard T s_hard s
+  constructor
+  · intro hM
+    cases h.mp hM with
+    | inl hL => exact absurd hL hHardNo
+    | inr hR => exact hR
+  · intro hM
+    exact h.mpr (Or.inr hM)
+
+/-- k-fold iteration of self-reduction. -/
+def iteratedSelfReduction (F : Combiner) (T_hard : TruthTable) (s_hard : Nat) :
+    Nat → TruthTable × Nat → TruthTable × Nat
+  | 0, input => input
+  | n+1, input => selfReductionStep F T_hard s_hard
+                    (iteratedSelfReduction F T_hard s_hard n input)
+
+/-- Iterated self-reduction preserves MCSP at every step. -/
+theorem iteratedSelfReduction_preserves_MCSP
+    {F : Combiner} (hor : IsORCombiner F)
+    {T_hard : TruthTable} {s_hard : Nat} (hHardNo : ¬ MCSP T_hard s_hard)
+    (k : Nat) (T : TruthTable) (s : Nat) :
+    MCSP (iteratedSelfReduction F T_hard s_hard k (T, s)).1
+         (iteratedSelfReduction F T_hard s_hard k (T, s)).2 ↔ MCSP T s := by
+  induction k with
+  | zero => exact Iff.rfl
+  | succ n ih =>
+    show MCSP (selfReductionStep F T_hard s_hard _).1
+              (selfReductionStep F T_hard s_hard _).2 ↔ _
+    rw [selfReductionStep_preserves_MCSP hor hHardNo]
+    exact ih
+
+/-- The iteration recurses by ADDING an F application at the OUTSIDE. So
+    applying F once first and then iterating k times equals iterating k+1
+    times. This lemma is the bridge for unfolding compositions. -/
+theorem iteratedSelfReduction_compose
+    (F : Combiner) (T_hard : TruthTable) (s_hard : Nat) (k : Nat)
+    (input : TruthTable × Nat) :
+    iteratedSelfReduction F T_hard s_hard k (selfReductionStep F T_hard s_hard input) =
+    iteratedSelfReduction F T_hard s_hard (k+1) input := by
+  induction k generalizing input with
+  | zero =>
+    show selfReductionStep F T_hard s_hard input = _
+    rfl
+  | succ n ih =>
+    show selfReductionStep F T_hard s_hard
+          (iteratedSelfReduction F T_hard s_hard n (selfReductionStep F T_hard s_hard input)) = _
+    rw [ih]
+    rfl
+
 end PassThroughImpossibility
 
 /-
@@ -1800,5 +1882,112 @@ theorem ruled_out_combiners_list :
          F_const_not_or_combiner⟩
 
 end UnifiedStructureTheorem
+
+/-
+  ===============================================================
+  ITERATED BOUNDED IMPOSSIBILITY: strengthening the 2-input case
+  ===============================================================
+
+  Connects iterated self-reduction to the PolyTimeAlg framework.
+
+  Strengthens `no_polytime_bounded_or_combiner` (which rules out F
+  with bounded output at the 2-input level) to its iterated form:
+  if F's k-step iteration has bounded output for some k, then MCSP ∈ P.
+
+  This is structurally novel — captures adversarial F's that aren't
+  bounded at the 2-input level but become bounded after iteration.
+-/
+
+section IteratedBoundedImpossibility
+
+/-- The k-iterated derived decider as an MCSPAlgorithm.
+
+    iteratedDerivedDecider F T_hard s_hard K k (T, s) =
+      MCSP_bounded_K (F applied k times to (T_hard, ..., T_hard, T, s))
+
+    Built recursively: at k+1, apply F once to (T, s) then recurse with k. -/
+def iteratedDerivedDecider (F : Combiner) (T_hard : TruthTable) (s_hard : Nat)
+    (K : Nat) : Nat → MCSPAlgorithm
+  | 0 => fun T s => HasSmallCircuit T s ∧ CircuitSize T ≤ K
+  | n+1 => fun T s =>
+      iteratedDerivedDecider F T_hard s_hard K n
+        (F (T_hard, s_hard) (T, s)).1 (F (T_hard, s_hard) (T, s)).2
+
+/-- The k-iterated derived decider is poly-time-alg, by iterating of_compose. -/
+theorem iteratedDerivedDecider_polyTimeAlg
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (T_hard : TruthTable) (s_hard : Nat) (K : Nat) (k : Nat) :
+    PolyTimeAlg (iteratedDerivedDecider F T_hard s_hard K k) := by
+  induction k with
+  | zero => exact PolyTimeAlg.of_bounded K
+  | succ n ih =>
+    show PolyTimeAlg (fun T s =>
+      iteratedDerivedDecider F T_hard s_hard K n
+        (F (T_hard, s_hard) (T, s)).1 (F (T_hard, s_hard) (T, s)).2)
+    exact PolyTimeAlg.of_compose ih hPT T_hard s_hard
+
+/-- Unfolding lemma: the k-step iterated decider applied to (T, s) equals
+    MCSP_bounded_K applied to the k-step iterated state.
+
+    iteratedDerivedDecider K k (T, s) =
+      HasSmallCircuit (iter_k state).1 (iter_k state).2 ∧
+      CircuitSize (iter_k state).1 ≤ K
+
+    Where iter_k state = iteratedSelfReduction F T_hard s_hard k (T, s). -/
+theorem iteratedDerivedDecider_unfold
+    (F : Combiner) (T_hard : TruthTable) (s_hard : Nat) (K : Nat)
+    (k : Nat) (T : TruthTable) (s : Nat) :
+    iteratedDerivedDecider F T_hard s_hard K k T s ↔
+      (HasSmallCircuit (iteratedSelfReduction F T_hard s_hard k (T, s)).1
+                       (iteratedSelfReduction F T_hard s_hard k (T, s)).2
+       ∧ CircuitSize (iteratedSelfReduction F T_hard s_hard k (T, s)).1 ≤ K) := by
+  induction k generalizing T s with
+  | zero =>
+    show (HasSmallCircuit T s ∧ CircuitSize T ≤ K) ↔ _
+    exact Iff.rfl
+  | succ n ih =>
+    show iteratedDerivedDecider F T_hard s_hard K n
+           (F (T_hard, s_hard) (T, s)).1 (F (T_hard, s_hard) (T, s)).2 ↔ _
+    rw [ih (F (T_hard, s_hard) (T, s)).1 (F (T_hard, s_hard) (T, s)).2]
+    -- Need: iteratedSelfReduction n (F (T_hard, s_hard) (T, s)) =
+    --       iteratedSelfReduction (n+1) (T, s)
+    have h : iteratedSelfReduction F T_hard s_hard n
+              (F (T_hard, s_hard) (T, s)) =
+             iteratedSelfReduction F T_hard s_hard (n+1) (T, s) :=
+      iteratedSelfReduction_compose F T_hard s_hard n (T, s)
+    rw [h]
+
+/-- THE ITERATED BOUNDED IMPOSSIBILITY (strengthening
+    no_polytime_bounded_or_combiner to all iteration depths):
+
+    If F is a poly-time OR-combiner and there exists some k such that
+    F's k-step self-reduction (with MCSP-no T_hard fixed) produces
+    bounded-CC outputs, then MCSP ∈ P — contradicting mcsp_not_in_P.
+
+    The 2-input case (k=1) is no_polytime_bounded_or_combiner. -/
+theorem no_polytime_iterated_bounded_or_combiner
+    {F : Combiner} (hPT : PolyTimeCombiner F) (hor : IsORCombiner F)
+    (T_hard : TruthTable) (s_hard : Nat) (hHardNo : ¬ MCSP T_hard s_hard)
+    (k : Nat) (K : Nat)
+    (hBounded : ∀ T s,
+      CircuitSize (iteratedSelfReduction F T_hard s_hard k (T, s)).1 ≤ K) :
+    False := by
+  -- 1. The iterated derived decider is poly-time-alg
+  have hPolyAlg : PolyTimeAlg (iteratedDerivedDecider F T_hard s_hard K k) :=
+    iteratedDerivedDecider_polyTimeAlg hPT T_hard s_hard K k
+  -- 2. It correctly decides MCSP
+  have hDecider : IsMCSPDecider (iteratedDerivedDecider F T_hard s_hard K k) := by
+    intro T s
+    rw [iteratedDerivedDecider_unfold]
+    constructor
+    · rintro ⟨h, _⟩
+      exact (iteratedSelfReduction_preserves_MCSP hor hHardNo k T s).mp h
+    · intro h
+      have h1 := (iteratedSelfReduction_preserves_MCSP hor hHardNo k T s).mpr h
+      exact ⟨h1, hBounded T s⟩
+  -- 3. Contradiction with mcsp_not_in_P
+  exact mcsp_not_in_P _ hPolyAlg hDecider
+
+end IteratedBoundedImpossibility
 
 end Barriers.B14
