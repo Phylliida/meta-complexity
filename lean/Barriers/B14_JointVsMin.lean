@@ -1326,4 +1326,152 @@ theorem F_xor_not_or_combiner (g : Nat → Nat → Nat) :
 
 end XorImpossibility
 
+/-
+  ===============================================================
+  PASS-THROUGH IMPOSSIBILITY: a unifying structural barrier
+  ===============================================================
+
+  Generalizes the "structural fixed-point" intuition behind XOR's failure.
+  An F has "pass-through at (T_id, s_id)" if plugging T_id as one input
+  yields output whose MCSP-membership equals the OTHER input's MCSP-
+  membership. This captures:
+
+  - Bitwise OR: pass-through at constant-false (T ∨ false = T)
+  - Bitwise AND: pass-through at constant-true (T ∧ true = T)
+  - XOR: pass-through at constant-false (T ⊕ false = T)
+  - Any "identity-like" F at its identity element
+
+  If the identity element T_id is itself MCSP-yes (it has a small circuit),
+  then F cannot be an OR-combiner: the OR of (T_id MCSP-yes) with anything
+  is always yes, but pass-through says output's MCSP equals the OTHER
+  input's, which can be no.
+-/
+
+section PassThroughImpossibility
+
+/-- F has "pass-through" at (T_id, s_id) if its output's MCSP-membership
+    equals the second input's MCSP-membership, for all second inputs. -/
+def HasPassThrough (F : Combiner) (T_id : TruthTable) (s_id : Nat) : Prop :=
+  ∀ T s, MCSP (F (T_id, s_id) (T, s)).1 (F (T_id, s_id) (T, s)).2 ↔ MCSP T s
+
+/-- THEOREM: If F has pass-through at an MCSP-yes element, F is not an
+    OR-combiner.
+
+    Proof: at (T_id, s_id) (T, s), F's output MCSP equals MCSP T s (by
+    pass-through). OR-combiner gives output MCSP equals MCSP T_id s_id ∨
+    MCSP T s = TRUE ∨ MCSP T s = TRUE. So MCSP T s = TRUE for all (T, s).
+    But there exist (T, s) with MCSP T s = FALSE (e.g., parityTT 2 at s=1). -/
+theorem no_passthrough_or_combiner
+    {F : Combiner} {T_id : TruthTable} {s_id : Nat}
+    (hYes : MCSP T_id s_id) (hPass : HasPassThrough F T_id s_id) :
+    ¬ IsORCombiner F := by
+  intro hor
+  have h_parity_high : 2 ≤ CircuitSize_aux (parityTT 2) := by
+    have hspec := CircuitSize_aux_spec (parityTT 2)
+    unfold TruthTable.computableInSize at hspec
+    rw [parityTT_toBoolFn] at hspec
+    obtain ⟨c, hcsize, hccomputes⟩ := hspec
+    exact Nat.le_trans (parityFn_circuit_size 2 c hccomputes) hcsize
+  have h_parity_no : ¬ MCSP (parityTT 2) 1 := by
+    show ¬ CircuitSize_aux _ ≤ _
+    omega
+  have h_or := hor T_id (parityTT 2) s_id 1
+  rw [hPass (parityTT 2) 1] at h_or
+  exact h_parity_no (h_or.mpr (Or.inl hYes))
+
+/-- A bitwise-OR combiner: pointwise OR of truth tables, second threshold. -/
+def F_bit_or : Combiner :=
+  fun a b => ({ arity := max a.1.arity b.1.arity,
+                fn := fun i => a.1.fn i || b.1.fn i }, b.2)
+
+/-- The arity-0 constant-false TT used as identity for OR. -/
+def const_false_TT : TruthTable := { arity := 0, fn := fun _ => false }
+
+theorem const_false_TT_size : CircuitSize_aux const_false_TT ≤ 1 := by
+  apply CircuitSize_aux_min
+  refine ⟨.const false, ?_, ?_⟩
+  · rfl
+  · intro x; rfl
+
+theorem const_false_TT_mcsp_yes : MCSP const_false_TT 1 := const_false_TT_size
+
+/-- F_bit_or has pass-through at the constant-false truth table. -/
+theorem F_bit_or_pass_through : HasPassThrough F_bit_or const_false_TT 1 := by
+  intro T s
+  show MCSP _ _ ↔ MCSP _ _
+  unfold MCSP HasSmallCircuit
+  -- F_bit_or output: ({arity := max 0 T.arity, fn := fun i => false || T.fn i}, s)
+  -- This is MCSP-equivalent to (T, s) since they have the same toBoolFn
+  have h_eq : (F_bit_or (const_false_TT, 1) (T, s)).1.toBoolFn = T.toBoolFn := by
+    funext x
+    show (fun i => false || T.fn i) (encodeBits (max 0 T.arity) x) = T.fn (encodeBits T.arity x)
+    simp [const_false_TT, Nat.max_eq_right (Nat.zero_le _)]
+  -- CircuitSize depends only on toBoolFn, so they're equal
+  have h_arity : (F_bit_or (const_false_TT, 1) (T, s)).1.arity = T.arity := by
+    show max 0 T.arity = T.arity
+    exact Nat.max_eq_right (Nat.zero_le _)
+  -- Reduce both MCSP claims to the same CircuitSize claim
+  constructor
+  · intro h
+    apply CircuitSize_aux_min
+    obtain ⟨c, hcsize, hccomp⟩ := CircuitSize_aux_spec _
+    refine ⟨c, le_trans hcsize h, ?_⟩
+    intro x
+    rw [hccomp x, h_eq]
+  · intro h
+    apply CircuitSize_aux_min
+    obtain ⟨c, hcsize, hccomp⟩ := CircuitSize_aux_spec T
+    refine ⟨c, le_trans hcsize h, ?_⟩
+    intro x
+    rw [hccomp x, ← h_eq]
+
+/-- COROLLARY: F_bit_or is not an OR-combiner. -/
+theorem F_bit_or_not_or_combiner : ¬ IsORCombiner F_bit_or :=
+  no_passthrough_or_combiner const_false_TT_mcsp_yes F_bit_or_pass_through
+
+/-- A bitwise-AND combiner: pointwise AND of truth tables, second threshold. -/
+def F_bit_and : Combiner :=
+  fun a b => ({ arity := max a.1.arity b.1.arity,
+                fn := fun i => a.1.fn i && b.1.fn i }, b.2)
+
+/-- The arity-0 constant-true TT (identity for AND). -/
+def const_true_TT : TruthTable := { arity := 0, fn := fun _ => true }
+
+theorem const_true_TT_size : CircuitSize_aux const_true_TT ≤ 1 := by
+  apply CircuitSize_aux_min
+  refine ⟨.const true, ?_, ?_⟩
+  · rfl
+  · intro x; rfl
+
+theorem const_true_TT_mcsp_yes : MCSP const_true_TT 1 := const_true_TT_size
+
+/-- F_bit_and has pass-through at the constant-true truth table. -/
+theorem F_bit_and_pass_through : HasPassThrough F_bit_and const_true_TT 1 := by
+  intro T s
+  show MCSP _ _ ↔ MCSP _ _
+  unfold MCSP HasSmallCircuit
+  have h_eq : (F_bit_and (const_true_TT, 1) (T, s)).1.toBoolFn = T.toBoolFn := by
+    funext x
+    show (fun i => true && T.fn i) (encodeBits (max 0 T.arity) x) = T.fn (encodeBits T.arity x)
+    simp [const_true_TT]
+  constructor
+  · intro h
+    apply CircuitSize_aux_min
+    obtain ⟨c, hcsize, hccomp⟩ := CircuitSize_aux_spec _
+    refine ⟨c, le_trans hcsize h, ?_⟩
+    intro x
+    rw [hccomp x, h_eq]
+  · intro h
+    apply CircuitSize_aux_min
+    obtain ⟨c, hcsize, hccomp⟩ := CircuitSize_aux_spec T
+    refine ⟨c, le_trans hcsize h, ?_⟩
+    intro x
+    rw [hccomp x, ← h_eq]
+
+/-- COROLLARY: F_bit_and is not an OR-combiner. -/
+theorem F_bit_and_not_or_combiner : ¬ IsORCombiner F_bit_and :=
+  no_passthrough_or_combiner const_true_TT_mcsp_yes F_bit_and_pass_through
+
+end PassThroughImpossibility
+
 end Barriers.B14
