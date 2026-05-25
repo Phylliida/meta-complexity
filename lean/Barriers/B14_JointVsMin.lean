@@ -3034,6 +3034,57 @@ theorem or_combiner_exists_but_not_polytime :
     (¬ ∃ F : Combiner, PolyTime F ∧ IsORCombiner F) :=
   ⟨⟨F_classical, F_classical_is_or_combiner⟩, joint_vs_min_conjecture⟩
 
+/-- F_classical's output truth table is one of just TWO fixed values
+    (const_false_TT or parityTT 2), so its CircuitSize is bounded. -/
+theorem F_classical_bounded :
+    ∃ K, IsBoundedOutput F_classical K := by
+  use max (CircuitSize_aux const_false_TT) (CircuitSize_aux (parityTT 2))
+  intro T1 T2 s1 s2
+  by_cases h : MCSP T1 s1 ∨ MCSP T2 s2
+  · have heq : F_classical (T1, s1) (T2, s2) = (const_false_TT, 1) := by
+      unfold F_classical; exact if_pos h
+    rw [heq]
+    show CircuitSize const_false_TT ≤ _
+    exact le_max_left _ _
+  · have heq : F_classical (T1, s1) (T2, s2) = (parityTT 2, 1) := by
+      unfold F_classical; exact if_neg h
+    rw [heq]
+    show CircuitSize (parityTT 2) ≤ _
+    exact le_max_right _ _
+
+/-- KEY THEOREM: F_classical is NOT a PolyTimeCombiner.
+
+    This is a CONCRETE proof — no need to invoke the joint-vs-min
+    conjecture. F_classical has bounded output AND is an OR-combiner.
+    By no_polytime_bounded_or_combiner (which uses only mcsp_not_in_P),
+    F_classical cannot be poly-time.
+
+    So F_classical "doesn't work" computationally even though it
+    "works" as a pure function. -/
+theorem F_classical_not_polytime_combiner : ¬ PolyTimeCombiner F_classical := by
+  intro hPT
+  obtain ⟨K, hBounded⟩ := F_classical_bounded
+  exact no_polytime_bounded_or_combiner
+    ⟨F_classical, K, hPT, hBounded, F_classical_is_or_combiner⟩
+
+/-- THE SHARPEST SEPARATION STATEMENT:
+
+    F_classical is an OR-combiner AND has bounded output AND is NOT
+    poly-time. The three together are MUTUALLY CONSISTENT (we have a
+    concrete witness for each), but a poly-time F with bounded output
+    that's also an OR-combiner cannot exist (by mcsp_not_in_P).
+
+    This formalizes the precise structural reason F_classical "doesn't
+    work as an algorithm": it cheats by using the MCSP oracle, which
+    by mcsp_not_in_P is not available in poly-time. -/
+theorem F_classical_structural_obstruction :
+    IsORCombiner F_classical ∧
+    (∃ K, IsBoundedOutput F_classical K) ∧
+    ¬ PolyTimeCombiner F_classical :=
+  ⟨F_classical_is_or_combiner,
+   F_classical_bounded,
+   F_classical_not_polytime_combiner⟩
+
 end ConstructiveOrCombiner
 
 end Barriers.B14
