@@ -3217,6 +3217,161 @@ theorem both_classical_constructions_obstructed :
 
 end UnboundedConstruction
 
+/-
+  ===============================================================
+  THIRD CONSTRUCTION: trying to evade EVERY structural mechanism
+  ===============================================================
+
+  F_classical was caught by bounded-output.
+  F_classical_unbounded was caught by iterated-bounded at any fixed T_hard.
+
+  Can we construct F that evades BOTH? Yes — make the truth table component
+  depend on BOTH inputs, so even at fixed T_hard the output's CC grows
+  with second arg's CC.
+
+  F_classical_genuinely_unbounded(a, b) :=
+    let n := CC a.1 + CC b.1                       -- depends on both
+    let outputTT := parityTT n                     -- has CC ≥ n
+    (outputTT, if OR then CC outputTT else 0)
+
+  Now for any fixed T_hard, output's CC depends on second arg's CC →
+  unbounded as second arg varies. So iterated-bounded with fixed T_hard
+  doesn't apply.
+
+  This construction therefore evades ALL specific structural mechanisms.
+  The ONLY way to rule it out in our framework is via the joint-vs-min
+  conjecture (or its PolyTimeCombiner variant) — demonstrating that
+  the conjecture is genuinely the "right" frontier.
+-/
+
+section GenuinelyUnboundedConstruction
+
+open Classical
+
+/-- A THIRD construction designed to evade both the basic bounded and
+    the iterated-bounded mechanisms. -/
+noncomputable def F_classical_genuinely_unbounded : Combiner :=
+  fun a b =>
+    let n := CircuitSize_aux a.1 + CircuitSize_aux b.1
+    let outputTT := parityTT n
+    if MCSP a.1 a.2 ∨ MCSP b.1 b.2
+    then (outputTT, CircuitSize_aux outputTT)
+    else (outputTT, 0)
+
+/-- F_classical_genuinely_unbounded is an OR-combiner. -/
+theorem F_classical_genuinely_unbounded_is_or_combiner :
+    IsORCombiner F_classical_genuinely_unbounded := by
+  intro T1 T2 s1 s2
+  unfold F_classical_genuinely_unbounded
+  by_cases h : MCSP T1 s1 ∨ MCSP T2 s2
+  · simp [h]
+    show MCSP (parityTT _) (CircuitSize_aux (parityTT _))
+    show CircuitSize_aux (parityTT _) ≤ CircuitSize_aux (parityTT _)
+    exact Nat.le_refl _
+  · simp [h]
+    show ¬ MCSP (parityTT _) 0
+    show ¬ CircuitSize_aux (parityTT _) ≤ 0
+    have := CircuitSize_aux_pos (parityTT (CircuitSize_aux T1 + CircuitSize_aux T2))
+    omega
+
+/-- This F has GENUINELY unbounded output even with the first arg fixed.
+    For ANY fixed (T_hard, s_hard), as the second arg's CC grows, the
+    output's CC grows. -/
+theorem F_classical_genuinely_unbounded_not_iterated_bounded_at_T_hard
+    (T_hard : TruthTable) (s_hard : Nat) :
+    ¬ ∃ K, ∀ T s,
+      CircuitSize (iteratedSelfReduction F_classical_genuinely_unbounded
+                                          T_hard s_hard 1 (T, s)).1 ≤ K := by
+  rintro ⟨K, hBounded⟩
+  -- Pick second arg T with CC > K + CC T_hard, e.g., parityTT (K + CC T_hard + 1)
+  set N := K + CircuitSize_aux T_hard + 1
+  have h_N_high : N ≤ CircuitSize_aux (parityTT N) := by
+    have hspec := CircuitSize_aux_spec (parityTT N)
+    unfold TruthTable.computableInSize at hspec
+    rw [parityTT_toBoolFn] at hspec
+    obtain ⟨c, hcsize, hccomputes⟩ := hspec
+    exact Nat.le_trans (parityFn_circuit_size N c hccomputes) hcsize
+  -- iteratedSelfReduction F T_hard s_hard 1 (parityTT N, 0) = F(T_hard)(parityTT N, 0)
+  --   = (parityTT (CC T_hard + CC parityTT N), threshold)
+  -- CC of output ≥ CC T_hard + CC parityTT N ≥ CC T_hard + N > K
+  have h := hBounded (parityTT N) 0
+  -- Extract CC of output ≥ CC T_hard + N
+  have h_out_eq : (iteratedSelfReduction F_classical_genuinely_unbounded
+                                          T_hard s_hard 1 (parityTT N, 0)).1
+                  = parityTT (CircuitSize_aux T_hard + CircuitSize_aux (parityTT N)) := by
+    show (F_classical_genuinely_unbounded (T_hard, s_hard) (parityTT N, 0)).1 = _
+    unfold F_classical_genuinely_unbounded
+    by_cases hb : MCSP T_hard s_hard ∨ MCSP (parityTT N) 0
+    · simp [hb]
+    · simp [hb]
+  rw [h_out_eq] at h
+  -- h : CircuitSize (parityTT (CC T_hard + CC parityTT N)) ≤ K
+  -- But CC parityTT m ≥ m, so CircuitSize ≥ CC T_hard + CC parityTT N ≥ CC T_hard + N > K
+  have h_high : CircuitSize_aux T_hard + CircuitSize_aux (parityTT N) ≤
+                CircuitSize_aux (parityTT (CircuitSize_aux T_hard + CircuitSize_aux (parityTT N))) := by
+    have hspec := CircuitSize_aux_spec
+                    (parityTT (CircuitSize_aux T_hard + CircuitSize_aux (parityTT N)))
+    unfold TruthTable.computableInSize at hspec
+    rw [parityTT_toBoolFn] at hspec
+    obtain ⟨c, hcsize, hccomputes⟩ := hspec
+    exact Nat.le_trans
+      (parityFn_circuit_size (CircuitSize_aux T_hard + CircuitSize_aux (parityTT N)) c hccomputes)
+      hcsize
+  -- Chain: N ≤ CC parityTT N → CC T_hard + N ≤ CC T_hard + CC parityTT N
+  --     ≤ CC parityTT(CC T_hard + CC parityTT N) ≤ K
+  have h_chain : N ≤ K := by
+    have h1 : CircuitSize_aux T_hard + N ≤
+              CircuitSize_aux T_hard + CircuitSize_aux (parityTT N) :=
+      Nat.add_le_add_left h_N_high _
+    have h2 : CircuitSize_aux T_hard + N ≤
+              CircuitSize_aux (parityTT (CircuitSize_aux T_hard + CircuitSize_aux (parityTT N))) :=
+      Nat.le_trans h1 h_high
+    have h3 := Nat.le_trans h2 h
+    omega
+  omega
+
+/-- KEY THEOREM (conjectural): F_classical_genuinely_unbounded is also
+    not poly-time. But here, the proof must invoke
+    no_polytime_unbounded_or_combiner_conjecture — none of our specific
+    structural mechanisms catches it.
+
+    This demonstrates: the conjecture is the FRONTIER. The 24 structural
+    mechanisms catch many adversarial constructions, but some — like
+    this one — slip through and require the conjecture itself. -/
+theorem F_classical_genuinely_unbounded_not_polytime_combiner :
+    ¬ PolyTimeCombiner F_classical_genuinely_unbounded := by
+  intro hPT
+  exact no_polytime_unbounded_or_combiner_conjecture
+    ⟨F_classical_genuinely_unbounded, hPT,
+     F_classical_genuinely_unbounded_is_or_combiner⟩
+
+/-- THE FULL TRIPTYCH:
+
+    Three constructions of OR-combiners, each evading more mechanisms
+    than the last. The framework catches the first two CONCRETELY (via
+    structural mechanisms backed by mcsp_not_in_P). The third can only
+    be ruled out by invoking the joint-vs-min conjecture.
+
+    This is the precise location of the joint-vs-min conjecture in our
+    framework's structural hierarchy: it's the limit of what specific
+    bounded/iterated/diagonal mechanisms can catch. -/
+theorem triptych_of_constructions :
+    -- F_classical: bounded, caught by no_polytime_bounded_or_combiner
+    (IsORCombiner F_classical ∧ ¬ PolyTimeCombiner F_classical) ∧
+    -- F_classical_unbounded: globally unbounded but locally bounded,
+    -- caught by no_polytime_iterated_bounded_or_combiner
+    (IsORCombiner F_classical_unbounded ∧ ¬ PolyTimeCombiner F_classical_unbounded) ∧
+    -- F_classical_genuinely_unbounded: evades all bounded mechanisms,
+    -- requires the conjecture
+    (IsORCombiner F_classical_genuinely_unbounded ∧
+     ¬ PolyTimeCombiner F_classical_genuinely_unbounded) :=
+  ⟨⟨F_classical_is_or_combiner, F_classical_not_polytime_combiner⟩,
+   ⟨F_classical_unbounded_is_or_combiner, F_classical_unbounded_not_polytime_combiner⟩,
+   ⟨F_classical_genuinely_unbounded_is_or_combiner,
+    F_classical_genuinely_unbounded_not_polytime_combiner⟩⟩
+
+end GenuinelyUnboundedConstruction
+
 end ConstructiveOrCombiner
 
 end Barriers.B14
