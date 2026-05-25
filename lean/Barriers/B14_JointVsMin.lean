@@ -2592,4 +2592,55 @@ theorem no_mcsp_anti_symmetric_off_diagonal_or_combiner
 
 end SwapAntiSymmetryImpossibility
 
+/-
+  ===============================================================
+  ASSOCIATIVITY IMPOSSIBILITY: another algebraic-structural lever
+  ===============================================================
+
+  OR is associative: (a ∨ b) ∨ c = a ∨ (b ∨ c). Therefore any OR-combiner
+  F must satisfy MCSP-associativity: F(F(a, b), c) and F(a, F(b, c)) have
+  the same MCSP-status, since both decode to MCSP a ∨ MCSP b ∨ MCSP c.
+
+  An F failing MCSP-associativity at some inputs cannot be an OR-combiner.
+-/
+
+section AssociativityImpossibility
+
+set_option maxHeartbeats 800000 in
+/-- POSITIVE: Any OR-combiner is MCSP-associative. -/
+theorem or_combiner_implies_mcsp_associative
+    {F : Combiner} (hor : IsORCombiner F) :
+    ∀ a b c : TruthTable × Nat,
+      MCSP (F (F a b) c).1 (F (F a b) c).2 ↔
+      MCSP (F a (F b c)).1 (F a (F b c)).2 := by
+  rintro ⟨T1, s1⟩ ⟨T2, s2⟩ ⟨T3, s3⟩
+  have lhs_unfold : MCSP (F (F (T1, s1) (T2, s2)) (T3, s3)).1
+                          (F (F (T1, s1) (T2, s2)) (T3, s3)).2 ↔
+                    (MCSP T1 s1 ∨ MCSP T2 s2) ∨ MCSP T3 s3 := by
+    rw [isORCombiner_apply hor (F (T1, s1) (T2, s2)) (T3, s3)]
+    rw [hor T1 T2 s1 s2]
+  have rhs_unfold : MCSP (F (T1, s1) (F (T2, s2) (T3, s3))).1
+                          (F (T1, s1) (F (T2, s2) (T3, s3))).2 ↔
+                    MCSP T1 s1 ∨ (MCSP T2 s2 ∨ MCSP T3 s3) := by
+    rw [isORCombiner_apply hor (T1, s1) (F (T2, s2) (T3, s3))]
+    rw [hor T2 T3 s2 s3]
+  rw [lhs_unfold, rhs_unfold, or_assoc]
+
+/-- F is MCSP-non-associative: F's output's MCSP differs at the two
+    associative groupings for some input triple. -/
+def McspNotAssociative (F : Combiner) : Prop :=
+  ∃ a b c, ¬ (MCSP (F (F a b) c).1 (F (F a b) c).2 ↔
+              MCSP (F a (F b c)).1 (F a (F b c)).2)
+
+/-- IMPOSSIBILITY: F that's MCSP-non-associative is not an OR-combiner.
+    Direct contrapositive of the positive associativity theorem. -/
+theorem no_mcsp_non_associative_or_combiner
+    {F : Combiner} (h : McspNotAssociative F) :
+    ¬ IsORCombiner F := by
+  intro hor
+  obtain ⟨a, b, c, hne⟩ := h
+  exact hne (or_combiner_implies_mcsp_associative hor a b c)
+
+end AssociativityImpossibility
+
 end Barriers.B14
