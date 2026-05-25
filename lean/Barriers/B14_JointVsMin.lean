@@ -387,15 +387,42 @@ theorem parityFn_eq_of_agree (n : Nat) (f g : Nat → Bool)
     rw [h k (Nat.lt_succ_self k)]
     rw [ih (fun j hj => h j (Nat.lt_succ_of_lt hj))]
 
-/-- AXIOM: bit-encoding correctness. The bits of `encodeBits n x` agree
-    with `x` on indices below `n`. This is a fundamental fact about
-    standard binary encoding; provable by `Nat.testBit` lemmas but the
-    proof requires careful mathlib interaction.
+/-- THEOREM (was axiom): bit-encoding correctness. The bits of `encodeBits n x`
+    agree with `x` on indices below `n`.
 
-    With this, parityTT (a TT computing parityFn n) can be constructed
-    and exists_high_complexity_TT proved as a theorem. -/
-axiom testBit_encodeBits (n : Nat) (x : Nat → Bool) (j : Nat) (hj : j < n) :
-    (encodeBits n x).testBit j = x j
+    Proof: by induction on n. The added term is `if x k then 2^k else 0`.
+    For j = k (the new bit): testBit ends up = x k via `testBit_two_pow_add_eq`
+    and `testBit_lt_two_pow` (encodeBits k x < 2^k so its bit k is false).
+    For j < k: testBit invariant under adding 2^k via `testBit_two_pow_add_gt`. -/
+theorem testBit_encodeBits (n : Nat) (x : Nat → Bool) (j : Nat) (hj : j < n) :
+    (encodeBits n x).testBit j = x j := by
+  induction n with
+  | zero => omega
+  | succ k ih =>
+    rw [encodeBits_succ]
+    have hbelow : encodeBits k x < 2^k := encodeBits_lt k x
+    by_cases hjk : j = k
+    · -- j = k
+      subst hjk
+      by_cases hxj : x j
+      · simp only [hxj, if_true]
+        -- testBit (encodeBits j x + 2^j) j = x j (= true)
+        rw [Nat.add_comm]
+        rw [Nat.testBit_two_pow_add_eq]
+        rw [Nat.testBit_lt_two_pow hbelow]
+        simp
+      · simp only [hxj, if_false, Nat.add_zero]
+        -- testBit (encodeBits j x) j = false (since encodeBits j x < 2^j)
+        exact Nat.testBit_lt_two_pow hbelow
+    · -- j ≠ k, and j < k+1, so j < k
+      have hjk' : j < k := by omega
+      by_cases hxk : x k
+      · simp only [hxk, if_true]
+        rw [Nat.add_comm]
+        rw [Nat.testBit_two_pow_add_gt hjk']
+        exact ih hjk'
+      · simp only [hxk, if_false, Nat.add_zero]
+        exact ih hjk'
 
 /-- The parity truth table at arity n: uses Nat.testBit to extract bits. -/
 def parityTT (n : Nat) : TruthTable :=
