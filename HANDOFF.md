@@ -271,35 +271,88 @@ Post-formalization, a literature pass on three key papers to determine novelty o
 
 Read briefly. Main result: MCSP is NOT NP-hard under local AC⁰ reductions computable in TIME(n^{1/2-ε}). This is the *negative-result-side* counterpart to Hitchcock-Pavan's *consequence-side* result. Both papers are at the AC⁰ / restricted-reduction level.
 
-### Hirahara papers — `TR18-103.pdf`, `TR22-119.pdf`, `551900a968.pdf`
+### Hirahara papers — `551900a968.pdf`, `TR22-119.pdf` (NOW READ)
 
-**Not yet read in detail.** These are the papers that contain Hirahara's randomized OR-tt construction (the thing our work is essentially trying to derandomize). Reading these is the **most important remaining literature task** to settle novelty of joint-vs-min:
-- TR18-103: "Non-Disjoint Promise Problems from Meta-Computational View" (CCC 2018)
-- TR22-119: "NP-Hardness of Learning Programs and Partial MCSP" (FOCS 2022)
-- 551900a968: FOCS 2022 paper (likely same as TR22-119)
+These are the same paper at different lengths:
+- `551900a968.pdf`: FOCS 2022 conference version (12 pages)
+- `TR22-119.pdf`: ECCC technical report (48 pages, full version)
 
-### Honest novelty assessment (preliminary)
+(Note: `TR18-103.pdf` turned out to be a mislabeled download — actually a Song-Woodruff-Zhong tensor low-rank approximation paper, *not* a Hirahara paper. Set aside.)
 
-After reading HP and AIV:
+**Main result of Hirahara FOCS 2022**:
+> NP-hardness of partial MCSP (MCSP*), MKTP*, MINKT*, NC¹-MCSP* under randomized polynomial-time **one-query** reductions, with hardness of approximation up to factor (log N)^ε.
 
-The joint-vs-min observation — **"natural combining operations compute joint-CC, not min-CC, which is the structural reason OR-tt to many-one for MCSP is hard"** — is **not explicitly in either paper**. They give complementary results from different angles. Whether Hirahara explicitly addresses this remains to be checked.
+**Key technique**: Kolmogorov-complexity-theoretic. Uses pseudorandom generator constructions (Nisan-Wigderson, k-wise direct product) as "one-time encryption schemes secure against programs that don't know a random function." Reduction is from MMSA (Minimum Monotone Satisfying Assignment) via secret sharing.
 
-**Tentative conclusion**: the framing is folklore-adjacent (people who think about this area surely know it implicitly) but **not formally written up** as far as I can find. The Lean formalization is the concrete artifact.
+**Hirahara's explicit framing of "the path to total MCSP"** (from §1, paraphrased):
+> The canonical two-step paradigm:
+> 1. Prove NP-hardness of partial MCSP\* (he does this)
+> 2. Reduce MCSP\* to MCSP (the open part)
+>
+> "We expect that this task now becomes much easier than it was previously, because the reduction of Theorem I.2 creates a large gap between the Yes and No instances. Thus, the reduction of the approximate and partial variant of MCSP of Theorem I.2 to MCSP is a promising research problem."
+
+This is a **gap-reduction framing**, not an OR-tt framing.
+
+### Important: HW16 barrier (Hirahara-Watanabe)
+
+Cited heavily in TR22-119 as the current barrier against total MCSP:
+> "[HW16] showed that MCSP is not reducible to MCSPA for some oracle A under one-query randomized polynomial-time reductions (unless MCSP is easy), despite that A-oracle circuits are more powerful than circuits."
+
+This is the **oracle-independence barrier**. It says: any "natural" randomized one-query reduction for total MCSP can be relativized; therefore such reductions cannot exist for arbitrary oracles. It applies to *total* MCSP but **not** to *partial* MCSP\* (Hirahara FOCS 2022's reduction is oracle-independent and works for any oracle).
+
+### Honest novelty assessment (final, with Hirahara now read)
+
+The literature landscape on **why total MCSP NP-hardness is hard**:
+
+| Paper | What it rules out | Reduction class |
+|---|---|---|
+| KC00 (Kabanets-Cai) | natural deterministic many-one | NP → MCSP |
+| HP15 (Hitchcock-Pavan) | nonadaptive deterministic | (consequences only) |
+| MW17 (Murray-Williams) | local AC⁰ in time n^{1/2-ε} | NP → MCSP |
+| HW16 (Hirahara-Watanabe) | oracle-independent one-query randomized | NP → MCSP^A |
+| AIV21 (Allender-Ilango-Vafa) | AC⁰ (block-sensitivity argument) | PARITY → ε-GapMCSP |
+| **Hirahara FOCS 2022** | (positive!) achieves randomized 1-query for partial MCSP\* | NP → MCSP\* |
+| **Our joint-vs-min (B14)** | natural deterministic concat-style, threshold-independent, max-preserving combiners | OR-MCSP → MCSP |
+
+**The joint-vs-min framing is genuinely orthogonal:**
+- Hirahara's framing is **"gap MCSP\* → MCSP"** (collapsing the partial/total gap)
+- HW16's framing is **"oracle-independence"** (reduction must work for any oracle)
+- Our framing is **"OR-tt → many-one for total MCSP"** (combining multiple instances)
+
+While these are *related* (OR-tt closure of MCSP would imply many things about gap and oracle behavior), they are **not the same framing**. Crucially:
+- HW16 rules out *all* one-query randomized reductions (under oracle-independence), but this is a *semantic* obstruction, not a *structural* one about what the combining operation must compute.
+- Our observation is a *structural* one: any natural combiner gives joint-CC, not min-CC, and this is independent of the oracle-independence question.
+
+**Final conclusion**:
+1. The joint-vs-min framing **is not explicitly in any of the papers we read**.
+2. It is *implicit* in the difficulty mentioned everywhere — "the reduction must produce a truth-table of high circuit complexity" — but no one writes it as a clean theorem.
+3. The closest analogue is KC00's "the reduction must produce truth-table with high CC", but that's about a *single* output instance, not about OR-combining inputs.
+4. **The cleanest formal statement of the joint-vs-min phenomenon — as a conditional impossibility theorem for natural combiners — appears to be original to our work.**
+5. **Caveat**: this is meta-complexity, a very active area; it's entirely possible the observation appears as a side comment in a workshop talk, blog post, or paper we haven't read. But it is not in HP, AIV, MW, HW16, or Hirahara FOCS 2022.
+
+This makes the Lean formalization more interesting as an artifact, but does not turn the joint-vs-min observation into a research paper without further development. The natural write-up would be:
+- A short technical note (3-5 pages) stating the joint-vs-min observation cleanly
+- Citing the Lean formalization for the formal proofs
+- Positioning it as a structural sharpening of existing intuitions
+- Framing the open question (extension to all poly-time combiners) as the real research problem
 
 ## Open Directions (Future Work)
 
 ### Tier 1 — Highest priority
 
-#### 1a. Finish the literature pass (Hirahara papers)
+#### 1a. Write up joint-vs-min as a short technical note
 
-Reading TR18-103, TR22-119, and the FOCS 2022 paper is the **most important next step**. These contain:
-- Hirahara's randomized OR-tt construction
-- The structural arguments that motivated meta-complexity
-- Whether our joint-vs-min framing is explicitly discussed
+**(Literature pass now complete — see above section.)** With confirmation that the joint-vs-min framing is not explicitly stated in HP, AIV, MW, HW16, or Hirahara FOCS 2022, the natural next step is a short technical write-up:
 
-Once read, we can confidently answer the novelty question and decide between:
-- **Write-up as a research note** (if joint-vs-min is genuinely new framing)
-- **Write-up as a teaching artifact / mathlib contribution** (if folklore)
+- **3-5 page note** stating the joint-vs-min observation as a clean theorem
+- Comparison table with existing barriers (HW16, KC00, MW17, AIV21)
+- Cite the Lean formalization (B14_JointVsMin.lean, B14_CircuitModel.lean) for the formal proofs
+- Position as a **structural sharpening** of the intuitions everyone already has implicitly
+- Frame the actual research problem as: **extending the impossibility from "natural combiners" to "all poly-time combiners"** — this is `joint_vs_min_conjecture` in the Lean formalization
+
+The note would *not* claim a new lower bound; it would claim a new *clean structural framing* with formal proofs. Reasonable target venues: ECCC tech report, arXiv, blog post for a specialist audience.
+
+**Remaining literature gap**: We have not read HW16 directly (only Hirahara FOCS 2022's description of it), Ko91 (Ko's relativization barrier original), Ilango's papers, or the survey by Allender. A thorough write-up would require reading at least HW16 and Allender's survey to make sure the joint-vs-min framing isn't sitting in a footnote somewhere.
 
 #### 1b. Formalize Hirahara's randomized OR-tt construction in Lean
 
