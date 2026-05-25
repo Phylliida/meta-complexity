@@ -1582,6 +1582,67 @@ theorem F_const_not_or_combiner (T_out : TruthTable) (s_out : Nat) :
   exact no_mcsp_constant_in_second_or_combiner h_parity_no
     (F_const_constant_in_second T_out s_out (parityTT 2) 1)
 
+/-
+  Symmetric versions: constancy-in-FIRST at MCSP-no SECOND arg.
+
+  Same proof structure as constancy-in-second, but with the args swapped.
+  Adds F_proj_second to the impossibility list (subsumed by pass-through
+  but explicit here for symmetry).
+-/
+
+/-- F's output's MCSP-membership is constant in the FIRST arg, given a
+    fixed second arg. -/
+def McspConstantInFirst (F : Combiner) (T_second : TruthTable) (s_second : Nat) : Prop :=
+  ∀ T T' s s',
+    MCSP (F (T, s) (T_second, s_second)).1 (F (T, s) (T_second, s_second)).2 ↔
+    MCSP (F (T', s') (T_second, s_second)).1 (F (T', s') (T_second, s_second)).2
+
+/-- The symmetric dual: if F has constancy in the FIRST arg at an MCSP-NO
+    second input, F is not an OR-combiner. -/
+theorem no_mcsp_constant_in_first_or_combiner
+    {F : Combiner} {T_second : TruthTable} {s_second : Nat}
+    (hNo : ¬ MCSP T_second s_second)
+    (hConst : McspConstantInFirst F T_second s_second) :
+    ¬ IsORCombiner F := by
+  intro hor
+  obtain ⟨T_easy, _, hEasy⟩ := exists_simple_TT_at_arity 1
+  have h_parity_high : 2 ≤ CircuitSize_aux (parityTT 2) := by
+    have hspec := CircuitSize_aux_spec (parityTT 2)
+    unfold TruthTable.computableInSize at hspec
+    rw [parityTT_toBoolFn] at hspec
+    obtain ⟨c, hcsize, hccomputes⟩ := hspec
+    exact Nat.le_trans (parityFn_circuit_size 2 c hccomputes) hcsize
+  have h_parity_no : ¬ MCSP (parityTT 2) 1 := by
+    show ¬ CircuitSize_aux _ ≤ _
+    omega
+  have h_or_easy := hor T_easy T_second 1 s_second
+  have h_or_parity := hor (parityTT 2) T_second 1 s_second
+  have h_const := hConst T_easy (parityTT 2) 1 1
+  have h_lhs_easy : MCSP (F (T_easy, 1) (T_second, s_second)).1
+                          (F (T_easy, 1) (T_second, s_second)).2 :=
+    h_or_easy.mpr (Or.inl hEasy)
+  have h_lhs_parity : MCSP (F (parityTT 2, 1) (T_second, s_second)).1
+                            (F (parityTT 2, 1) (T_second, s_second)).2 :=
+    h_const.mp h_lhs_easy
+  cases h_or_parity.mp h_lhs_parity with
+  | inl h => exact h_parity_no h
+  | inr h => exact hNo h
+
+/-- A second-projection combiner: ignores the first input entirely. -/
+def F_proj_second : Combiner := fun _ b => b
+
+/-- F_proj_second has pass-through at any first arg (output = second arg). -/
+theorem F_proj_second_pass_through (T_id : TruthTable) (s_id : Nat) :
+    HasPassThrough F_proj_second T_id s_id := by
+  intro T s
+  exact ⟨id, id⟩
+
+/-- COROLLARY: F_proj_second is not an OR-combiner.
+    Ruled out by pass-through at constant-false (MCSP-yes at threshold 1). -/
+theorem F_proj_second_not_or_combiner : ¬ IsORCombiner F_proj_second :=
+  no_passthrough_or_combiner const_false_TT_mcsp_yes
+    (F_proj_second_pass_through const_false_TT 1)
+
 end PassThroughImpossibility
 
 /-
@@ -1660,8 +1721,10 @@ theorem or_combiner_structure_unconditional {F : Combiner} (hor : IsORCombiner F
     -- (c) Not max-preserving with input-independent threshold
     (¬ (IsMaxPreserving F ∧ HasInputIndependentThreshold F)) ∧
     -- (d) DUAL of pass-through: no MCSP-no first arg with constant-in-second output
-    (¬ ∃ T_first s_first, ¬ MCSP T_first s_first ∧ McspConstantInSecond F T_first s_first) := by
-  refine ⟨?_, ?_, ?_, ?_⟩
+    (¬ ∃ T_first s_first, ¬ MCSP T_first s_first ∧ McspConstantInSecond F T_first s_first) ∧
+    -- (e) Symmetric DUAL: no MCSP-no second arg with constant-in-first output
+    (¬ ∃ T_second s_second, ¬ MCSP T_second s_second ∧ McspConstantInFirst F T_second s_second) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rintro ⟨T_id, s_id, hYes, hPass⟩
     exact no_passthrough_or_combiner hYes hPass hor
   · rintro ⟨g, hCS⟩
@@ -1670,6 +1733,8 @@ theorem or_combiner_structure_unconditional {F : Combiner} (hor : IsORCombiner F
     exact no_threshold_independent_max_preserving_or_combiner ⟨F, hIndep, hMP, hor⟩
   · rintro ⟨T_first, s_first, hNo, hConst⟩
     exact no_mcsp_constant_in_second_or_combiner hNo hConst hor
+  · rintro ⟨T_second, s_second, hNo, hConst⟩
+    exact no_mcsp_constant_in_first_or_combiner hNo hConst hor
 
 /-- STRENGTHENED STRUCTURE: with poly-time, add bounded-output constraint. -/
 theorem polytime_or_combiner_structure_strong
@@ -1679,10 +1744,11 @@ theorem polytime_or_combiner_structure_strong
     (¬ ∃ g : Nat → Nat → Nat, IsConcatStyle F g) ∧
     (¬ (IsMaxPreserving F ∧ HasInputIndependentThreshold F)) ∧
     (¬ ∃ T_first s_first, ¬ MCSP T_first s_first ∧ McspConstantInSecond F T_first s_first) ∧
+    (¬ ∃ T_second s_second, ¬ MCSP T_second s_second ∧ McspConstantInFirst F T_second s_second) ∧
     -- Plus the poly-time-specific constraint
     (∀ K : Nat, ¬ IsBoundedOutput F K) := by
-  obtain ⟨h1, h2, h3, h4⟩ := or_combiner_structure_unconditional hor
-  exact ⟨h1, h2, h3, h4, polytime_or_combiner_has_unbounded_output hPT hor⟩
+  obtain ⟨h1, h2, h3, h4, h5⟩ := or_combiner_structure_unconditional hor
+  exact ⟨h1, h2, h3, h4, h5, polytime_or_combiner_has_unbounded_output hPT hor⟩
 
 /-- META-COROLLARY (via iteration meta-theorem):
     Impossibility at ANY arity implies 2-input impossibility.
@@ -1720,6 +1786,7 @@ theorem ruled_out_combiners_list :
     ¬ IsORCombiner F_concat_huge ∧
     ¬ IsORCombiner F_concat_zero ∧
     ¬ IsORCombiner F_proj_first ∧
+    ¬ IsORCombiner F_proj_second ∧
     (∀ T_out s_out, ¬ IsORCombiner (F_const T_out s_out)) := by
   exact ⟨F_bit_or_not_or_combiner,
          F_bit_and_not_or_combiner,
@@ -1729,6 +1796,7 @@ theorem ruled_out_combiners_list :
          F_concat_huge_not_or_combiner,
          F_concat_zero_not_or_combiner,
          F_proj_first_not_or_combiner,
+         F_proj_second_not_or_combiner,
          F_const_not_or_combiner⟩
 
 end UnifiedStructureTheorem
