@@ -2536,4 +2536,60 @@ theorem polytime_combiner_multi_asymmetry :
 
 end SATPositiveResult
 
+/-
+  ===============================================================
+  SWAP ANTI-SYMMETRY IMPOSSIBILITY: a logical-structural mechanism
+  ===============================================================
+
+  OR is commutative: MCSP T1 s1 ∨ MCSP T2 s2 = MCSP T2 s2 ∨ MCSP T1 s1.
+
+  Therefore an OR-combiner's output's MCSP-membership at swapped inputs
+  must AGREE: F(T1, T2) and F(T2, T1) have the same MCSP-status.
+
+  An F whose output's MCSP DISAGREES under input swap (anti-symmetric)
+  for distinct inputs cannot be an OR-combiner. This is a logical-
+  structural mechanism — uses propositional logic rather than ordering
+  or constancy.
+-/
+
+section SwapAntiSymmetryImpossibility
+
+/-- F is MCSP-anti-symmetric off the diagonal: swapping distinct inputs
+    inverts F's output's MCSP-status. -/
+def McspAntiSymmetricOffDiagonal (F : Combiner) : Prop :=
+  ∀ T1 s1 T2 s2, (T1, s1) ≠ (T2, s2) →
+    (MCSP (F (T1, s1) (T2, s2)).1 (F (T1, s1) (T2, s2)).2 ↔
+     ¬ MCSP (F (T2, s2) (T1, s1)).1 (F (T2, s2) (T1, s1)).2)
+
+/-- IMPOSSIBILITY: F that's MCSP-anti-symmetric off the diagonal is not
+    OR-combiner.
+
+    Proof: at distinct inputs (T1, s1) ≠ (T2, s2), OR-combiner gives
+    MCSP F(T1, T2) = MCSP T1 ∨ MCSP T2 = MCSP T2 ∨ MCSP T1 = MCSP F(T2, T1).
+    Anti-symmetry says they're opposites. Contradiction. -/
+theorem no_mcsp_anti_symmetric_off_diagonal_or_combiner
+    {F : Combiner} (h : McspAntiSymmetricOffDiagonal F) :
+    ¬ IsORCombiner F := by
+  intro hor
+  -- Use T1 = T2 = const_false_TT but s1 = 0, s2 = 1 (distinct pairs)
+  have h_ne : (const_false_TT, 0) ≠ (const_false_TT, 1) := by
+    intro heq
+    exact absurd (congr_arg Prod.snd heq) (by omega)
+  have h_anti := h const_false_TT 0 const_false_TT 1 h_ne
+  have h_or := hor const_false_TT const_false_TT 0 1
+  have h_or_swap := hor const_false_TT const_false_TT 1 0
+  -- F(T, 0, T, 1)'s MCSP = TRUE (OR-combiner: FALSE ∨ TRUE = TRUE)
+  have h_F01 : MCSP (F (const_false_TT, 0) (const_false_TT, 1)).1
+                     (F (const_false_TT, 0) (const_false_TT, 1)).2 :=
+    h_or.mpr (Or.inr const_false_TT_mcsp_yes)
+  -- F(T, 1, T, 0)'s MCSP = TRUE (OR-combiner: TRUE ∨ FALSE = TRUE)
+  have h_F10 : MCSP (F (const_false_TT, 1) (const_false_TT, 0)).1
+                     (F (const_false_TT, 1) (const_false_TT, 0)).2 :=
+    h_or_swap.mpr (Or.inl const_false_TT_mcsp_yes)
+  -- Anti-symmetry: F(T, 0, T, 1)'s MCSP ↔ ¬ F(T, 1, T, 0)'s MCSP
+  -- Apply: TRUE → ¬ TRUE. Direct contradiction.
+  exact (h_anti.mp h_F01) h_F10
+
+end SwapAntiSymmetryImpossibility
+
 end Barriers.B14
