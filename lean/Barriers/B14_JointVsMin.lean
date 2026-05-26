@@ -109,6 +109,26 @@ def PolyTimeDepth.eval : PolyTimeDepth → Nat → Nat
   | .pow_const p n, s => (p.eval s) ^ n
   | .succ p, s => p.eval s + 1
 
+/-- Poly-time computable INPUT MODIFICATIONS: ways to transform the input
+    truth table T before feeding it to F. Each modification is structurally
+    poly-time computable. -/
+inductive InputModification : Type
+  | identity : InputModification
+  | flip_bit (k : Nat) : InputModification
+  | set_bit (k : Nat) (b : Bool) : InputModification
+  | shift_arity_up (delta : Nat) : InputModification
+  | shift_arity_down (delta : Nat) : InputModification
+  | compose : InputModification → InputModification → InputModification
+
+/-- Apply an InputModification to a TruthTable. -/
+def InputModification.eval : InputModification → TruthTable → TruthTable
+  | .identity, T => T
+  | .flip_bit k, T => { T with fn := fun i => if i = k then !T.fn i else T.fn i }
+  | .set_bit k b, T => { T with fn := fun i => if i = k then b else T.fn i }
+  | .shift_arity_up delta, T => { T with arity := T.arity + delta }
+  | .shift_arity_down delta, T => { T with arity := T.arity - delta }
+  | .compose m1 m2, T => m1.eval (m2.eval T)
+
 /-- A richer polynomial class over BOTH the input arity AND the algorithm's
     threshold s. Captures depth/count functions that depend on the input
     truth table's arity (not just s). -/
@@ -1118,6 +1138,27 @@ inductive PolyTimeAlg : MCSPAlgorithm → Prop
       (shift : PolyTimeBound) (P : OutputCheck) :
       PolyTimeAlg (fun T s =>
         P.eval (F (T_hard, s_hard) (T, shift.eval T.arity s)) s = true)
+  -- INPUT-MODIFIED extractions: F applied at modified T
+  | of_modified_input_check {F : Combiner}
+      (_ : PolyTimeCombiner F) (T_hard : TruthTable) (s_hard : Nat)
+      (mod : InputModification) (P : OutputCheck) :
+      PolyTimeAlg (fun T s =>
+        P.eval (F (T_hard, s_hard) (mod.eval T, s)) s = true)
+  -- INPUT-MODIFIED + iterated extractions
+  | of_modified_iter_check {F : Combiner}
+      (_ : PolyTimeCombiner F) (T_hard : TruthTable) (s_hard : Nat)
+      (mod : InputModification) (depth_poly : PolyTimeDepth)
+      (P : OutputCheck) :
+      PolyTimeAlg (fun T s =>
+        P.eval (iterF F (T_hard, s_hard) (depth_poly.eval s) (mod.eval T, s)) s = true)
+  -- MULTI-MODIFIED extractions: N-ary, each slot uses a (possibly different) modification
+  | of_multi_modified_check {F : Combiner}
+      (_ : PolyTimeCombiner F) (n : Nat)
+      (hards : Fin n → TruthTable × Nat)
+      (mods : Fin n → InputModification)
+      (P : MultiOutputCheck n) :
+      PolyTimeAlg (fun T s =>
+        P.eval (fun i => F (hards i) ((mods i).eval T, s)) s = true)
 
 /-- MCSP ∉ P: no poly-time algorithm correctly decides MCSP.
     This is the standard meta-complexity assumption. -/
@@ -4528,6 +4569,42 @@ theorem arity_shifted_input_indistinguishability
   intro hDec
   exact mcsp_not_in_P _
     (PolyTimeAlg.of_arity_shifted_input_check hPT T_hard s_hard shift P) hDec
+
+/-- 🎭 INPUT-MODIFIED INDISTINGUISHABILITY 🎭
+
+    Apply F to a MODIFIED version of T (bit-flipped, arity-shifted, etc.).
+    No such extraction can decide MCSP. -/
+theorem modified_input_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (T_hard : TruthTable) (s_hard : Nat)
+    (mod : InputModification) (P : OutputCheck) :
+    ¬ IsMCSPDecider (fun T s =>
+      P.eval (F (T_hard, s_hard) (mod.eval T, s)) s = true) := by
+  intro hDec
+  exact mcsp_not_in_P _
+    (PolyTimeAlg.of_modified_input_check hPT T_hard s_hard mod P) hDec
+
+/-- INPUT-MODIFIED + iterated. -/
+theorem modified_iter_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (T_hard : TruthTable) (s_hard : Nat)
+    (mod : InputModification) (depth_poly : PolyTimeDepth) (P : OutputCheck) :
+    ¬ IsMCSPDecider (fun T s =>
+      P.eval (iterF F (T_hard, s_hard) (depth_poly.eval s) (mod.eval T, s)) s = true) := by
+  intro hDec
+  exact mcsp_not_in_P _
+    (PolyTimeAlg.of_modified_iter_check hPT T_hard s_hard mod depth_poly P) hDec
+
+/-- MULTI-MODIFIED: N-ary, each slot uses a different modification. -/
+theorem multi_modified_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (n : Nat) (hards : Fin n → TruthTable × Nat)
+    (mods : Fin n → InputModification) (P : MultiOutputCheck n) :
+    ¬ IsMCSPDecider (fun T s =>
+      P.eval (fun i => F (hards i) ((mods i).eval T, s)) s = true) := by
+  intro hDec
+  exact mcsp_not_in_P _
+    (PolyTimeAlg.of_multi_modified_check hPT n hards mods P) hDec
 
 /-- 🪞 SELF-COMPOSED INDISTINGUISHABILITY 🪞
 
