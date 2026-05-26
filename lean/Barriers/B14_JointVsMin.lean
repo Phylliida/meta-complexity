@@ -129,14 +129,34 @@ def InputModification.eval : InputModification → TruthTable → TruthTable
   | .shift_arity_down delta, T => { T with arity := T.arity - delta }
   | .compose m1 m2, T => m1.eval (m2.eval T)
 
+/-- Count of `true` values of f in [0, n) — used by InputFunctional. -/
+def countTrueBelow_input (f : Nat → Bool) : Nat → Nat
+  | 0 => 0
+  | k + 1 => (if f k then 1 else 0) + countTrueBelow_input f k
+
+/-- Count of `true` values of f at positions in a list — used by InputFunctional. -/
+def countTrueAt_input (f : Nat → Bool) : List Nat → Nat
+  | [] => 0
+  | k :: ks => (if f k then 1 else 0) + countTrueAt_input f ks
+
 /-- An EVEN RICHER bound class. Polynomials over (T.arity, s, T.fn at fixed
-    positions). Captures depth/count that depend on input bits at specific
-    fixed positions, in addition to arity and threshold. -/
+    positions), plus BOUNDED QUANTIFICATION over T.fn (counting, parity).
+
+    Each constructor produces a poly-time-computable Nat function of
+    (T, s), as long as quantification ranges are poly-bounded. -/
 inductive InputFunctional : Type
+  -- Base primitives
   | const (n : Nat) : InputFunctional
   | s_var : InputFunctional
   | arity_var : InputFunctional
-  | fn_at_indicator (k : Nat) : InputFunctional   -- 1 if T.fn k, else 0
+  | fn_at_indicator (k : Nat) : InputFunctional
+  -- Bounded aggregation over T.fn
+  | fn_count_below (n : Nat) : InputFunctional               -- # true bits in [0, n)
+  | fn_parity_below_indicator (n : Nat) : InputFunctional     -- parity over [0, n), 0/1
+  | fn_sum_at (positions : List Nat) : InputFunctional        -- # true at positions
+  | fn_count_at_le (positions : List Nat) (m : Nat) : InputFunctional
+      -- 1 if # of true bits at positions ≤ m, else 0
+  -- Arithmetic closure
   | add : InputFunctional → InputFunctional → InputFunctional
   | mul : InputFunctional → InputFunctional → InputFunctional
   | pow_const : InputFunctional → Nat → InputFunctional
@@ -146,10 +166,19 @@ inductive InputFunctional : Type
 
 /-- Evaluate an InputFunctional at (T, s) — i.e., on the algorithm's input. -/
 def InputFunctional.eval : InputFunctional → TruthTable → Nat → Nat
+  -- Base primitives
   | .const n, _, _ => n
   | .s_var, _, s => s
   | .arity_var, T, _ => T.arity
   | .fn_at_indicator k, T, _ => if T.fn k then 1 else 0
+  -- Bounded aggregation
+  | .fn_count_below n, T, _ => countTrueBelow_input T.fn n
+  | .fn_parity_below_indicator n, T, _ =>
+      if countTrueBelow_input T.fn n % 2 = 1 then 1 else 0
+  | .fn_sum_at positions, T, _ => countTrueAt_input T.fn positions
+  | .fn_count_at_le positions m, T, _ =>
+      if countTrueAt_input T.fn positions ≤ m then 1 else 0
+  -- Arithmetic
   | .add p q, T, s => p.eval T s + q.eval T s
   | .mul p q, T, s => p.eval T s * q.eval T s
   | .pow_const p n, T, s => (p.eval T s) ^ n
