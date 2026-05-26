@@ -4933,22 +4933,145 @@ theorem F_v7_not_polytime_combiner :
   WHAT CATCHES F_v7:
   - joint_vs_min_conjecture (the meta-axiom): no poly-time OR-combiner
     exists, so F_v7 isn't poly-time.
-
-  THE STRUCTURAL OBSERVATION:
-  F_v7 is at the FRONTIER of our framework. It exploits Classical.choose
-  to hide internal structure that our mechanisms would otherwise extract.
-
-  This is essentially: our framework can catch ANY adversarial F whose
-  internal structure we can analyze, but cannot directly catch F's
-  whose structure is non-constructive.
-
-  However, mcsp_not_in_P + the structural mechanisms is sufficient for
-  ALL CONSTRUCTIVE F's. The only F's that bypass are essentially
-  conjurer-constructions via Classical.choice.
-
-  And by the joint_vs_min_conjecture, even those don't exist as
-  poly-time-combiners.
 -/
+
+/-
+  ===============================================================
+  WHAT MECHANISM 28 WOULD LOOK LIKE (sketch)
+  ===============================================================
+
+  F_v7 exploits Classical.choose to hide structure. But the structure
+  isn't ACTUALLY arbitrary — it's constrained by existence properties:
+  - yes_case truth table has CC ≤ 1 → only 2 such TTs at any arity
+    (const_false and const_true)
+  - no_case truth table has CC ≥ 2 → many possibilities, but each
+    differs from yes_case at SOME position
+
+  A mechanism to catch F_v7 needs to exploit one of these:
+
+  ---------------------------------------------------------------
+  APPROACH A: BOUNDED RANGE EXTRACTION
+  ---------------------------------------------------------------
+
+  Observation: For F_v7's yes-case, the output TT has CC ≤ 1 → it's one
+  of at most 2 TTs at each arity (constant-false or constant-true).
+
+  Conceptual mechanism 28a — "Bounded range":
+  | of_bounded_range_check {F : Combiner} (hF : PolyTimeCombiner F)
+      (T_hard : TruthTable) (s_hard : Nat)
+      (range_fn : Nat → Nat → List TruthTable)
+      (range_bound : Nat)
+      (h_range : ∀ T s, (F (T_hard, s_hard) (T, s)).1 ∈ range_fn T.arity s)
+      (h_bound : ∀ a s, (range_fn a s).length ≤ range_bound) :
+      ∀ P : OutputCheck, PolyTimeAlg (fun T s =>
+        (range_fn T.arity s).any (fun t =>
+          P.eval (t, (F (T_hard, s_hard) (T, s)).2) s) = true)
+
+  The idea: if F's output truth table is in a poly-bounded set, we can
+  brute-force enumerate it. For F_v7 with 2-element range per arity,
+  this works. But we'd need to CONSTRUCT range_fn — and Classical.choose
+  hides exactly that.
+
+  This mechanism would catch F's whose output range is poly-bounded AND
+  ENUMERABLE — F_v7 has bounded range but its enumeration uses
+  Classical.choose, which is non-constructive.
+
+  ---------------------------------------------------------------
+  APPROACH B: EXISTENCE-BASED IMPOSSIBILITY (META-AXIOM)
+  ---------------------------------------------------------------
+
+  Add an axiom that asserts: for ANY F that's poly-time + OR-combiner
+  + has bounded-range output, F doesn't exist.
+
+  This is essentially a special case of joint_vs_min_conjecture but
+  scoped to bounded-range. It would be a NEW axiom — and likely
+  reducible to existing ones via mcsp_not_in_P.
+
+  Actually: bounded-range is essentially bounded-output extended to
+  Classical.choose constructions. If we had a way to "shadow" the
+  Classical.choose choice with a concrete witness for each input,
+  bounded-output mechanism 3 would apply. The conjecture closes
+  the gap.
+
+  ---------------------------------------------------------------
+  APPROACH C: META-LEVEL MECHANISM 27 (∃ k, b)
+  ---------------------------------------------------------------
+
+  Observation: For F_v7's yes_case and no_case to have DIFFERENT CC,
+  they must differ as functions. So there EXISTS some k where they
+  differ. The mechanism 27 (HasFnIndicator) requires KNOWING k and b
+  upfront, but a meta-version would just assert existence:
+
+  Conceptual mechanism 28c — "Existential fn-indicator":
+  ∀ T_hard MCSP-no, ∃ k b, HasFnIndicator F T_hard 1 k b → ¬ PolyTimeCombiner F
+
+  Proof: by HasFnIndicator + no_polytime_fn_indicator_or_combiner.
+
+  BUT the hypothesis ∃ k b ... cannot be MECHANICALLY VERIFIED for
+  Classical.choose-constructed F's. We know it holds (since yes/no TTs
+  differ), but we can't COMPUTE k.
+
+  The mechanism would then have to be 'classical' in nature — using
+  Classical.choice on the existence statement to extract k. This
+  essentially adds a "non-constructive PolyTimeAlg" — defeating the
+  purpose of the framework.
+
+  ---------------------------------------------------------------
+  CONCLUSION
+  ---------------------------------------------------------------
+
+  Any mechanism that catches F_v7 in a CONSTRUCTIVE way would need to
+  bridge "abstract existence" to "concrete extraction" — which is
+  precisely the role of mcsp_not_in_P combined with classical
+  reasoning. In practice, joint_vs_min_conjecture IS this bridge.
+
+  The framework's frontier is therefore:
+  - Mechanisms 1-27 catch constructive F's.
+  - The conjecture catches non-constructive F's.
+
+  A 'new mechanism 28' that catches F_v7 without the conjecture would
+  itself essentially BE the conjecture — proving it would prove
+  joint_vs_min directly.
+-/
+
+/-- An ATTEMPT at meta-mechanism: existential fn-indicator. We KNOW such
+    a k, b exists for any reasonable F (by pigeonhole on TT structure),
+    but we can't compute it from Classical.choose-style construction. -/
+theorem existential_fn_indicator_impossibility
+    {F : Combiner} (hPT : PolyTimeCombiner F) (hor : IsORCombiner F) :
+    -- If ∃ T_hard MCSP-no, ∃ k b such that HasFnIndicator: contradiction.
+    ¬ (∃ T_hard : TruthTable, ¬ MCSP T_hard 1 ∧
+       ∃ k : Nat, ∃ b : Bool, HasFnIndicator F T_hard 1 k b) := by
+  rintro ⟨T_hard, _, k, b, hInd⟩
+  exact no_polytime_fn_indicator_or_combiner hPT T_hard 1 k b hInd
+
+/-- THE STRUCTURAL INSIGHT:
+
+    For ANY F that's poly-time OR-combiner, by the contrapositive of
+    existential_fn_indicator_impossibility:
+
+    For NO MCSP-no T_hard does there exist k, b with HasFnIndicator.
+
+    I.e., F's output truth tables at yes/no cases must AGREE at every
+    fixed bit position. But truth tables are determined by their fn
+    values — so yes_TT = no_TT.
+
+    But yes_TT must have CC ≤ s' (the OR-combiner's threshold output)
+    and no_TT must have CC > s'. So they can't be equal.
+
+    Contradiction → no such F exists.
+
+    This is essentially a non-constructive proof sketch. The challenge
+    in formalizing it: identifying the differing position k requires
+    non-constructive reasoning (existence). The mechanism would have
+    to bundle this existential reasoning into a poly-time-decidable
+    predicate — which is precisely what's not poly-time about MCSP. -/
+theorem the_structural_insight (F : Combiner) (hPT : PolyTimeCombiner F)
+    (hor : IsORCombiner F) :
+    ∀ T_hard : TruthTable, ¬ MCSP T_hard 1 →
+    ∀ k : Nat, ∀ b : Bool, ¬ HasFnIndicator F T_hard 1 k b := by
+  intros T_hard _ k b hInd
+  exact no_polytime_fn_indicator_or_combiner hPT T_hard 1 k b hInd
 
 /-
   STRUCTURAL CONCLUSION:
