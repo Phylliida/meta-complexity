@@ -1076,6 +1076,14 @@ inductive PolyTimeAlg : MCSPAlgorithm → Prop
       (_ : PolyTimeCombiner F) (T_hard : TruthTable) (s_hard : Nat)
       (P : OutputCheck) :
       PolyTimeAlg (fun T s => P.eval (F (T_hard, s_hard) (T, s)) s = true)
+  -- SECOND-SLOT variant of of_output_check: F's first slot receives the
+  -- algorithm input, F's second slot is fixed at (T_hard, s_hard).
+  -- Defensible extension: F is poly-time as a combiner, hence poly-time
+  -- as a function in either slot orientation.
+  | of_output_check_second {F : Combiner}
+      (_ : PolyTimeCombiner F) (T_hard : TruthTable) (s_hard : Nat)
+      (P : OutputCheck) :
+      PolyTimeAlg (fun T s => P.eval (F (T, s) (T_hard, s_hard)) s = true)
   | of_dual_check {F : Combiner}
       (_ : PolyTimeCombiner F) (T_hard1 T_hard2 : TruthTable)
       (s_hard1 s_hard2 : Nat) (P Q : OutputCheck) :
@@ -5566,27 +5574,21 @@ has "nontrivial" poly-time many-one self-reductions.
 
 Two intriguing cases:
 
-1. **Uniform pass-through (FIRST-arg variant).** If F is identity-in-
-   second-arg at every MCSP-no FIRST arg, then F at fixed MCSP-yes first
-   arg must produce MCSP-yes outputs regardless of input — i.e., F
-   "switches behavior" based on MCSP-status of its first arg. But F is
-   poly-time and cannot decide MCSP. This forces a contradiction.
+1. **Uniform pass-through (FIRST-arg variant).** F is identity-in-second-
+   arg at every MCSP-no FIRST arg. Closed below as **Mechanism 28'** —
+   uses the new `of_output_check_second` PolyTimeAlg constructor.
 
-   Making this rigorous requires a PolyTimeAlg constructor allowing F's
-   FIRST slot to receive the algorithm's input (existing `of_compose`
-   instead fixes F's first slot and feeds input to the second).
-
-1'. **Uniform pass-through (SECOND-arg variant).** Closed below as
-   **Mechanism 28** — formalized without new infrastructure by using
-   `of_output_check` on F's SECOND slot.
+1'. **Uniform pass-through (SECOND-arg variant).** F is identity-in-first-
+   arg at every MCSP-no SECOND arg. Closed below as **Mechanism 28** —
+   uses existing `of_output_check`.
 
 2. **Non-identity uniformly.** If F is NEVER identity at MCSP-no first
    arg, F gives a "genuinely structural" family of self-reductions.
    Whether such families exist for MCSP is open.
 
-The `joint_vs_min_conjecture` rules out all variants non-
-constructively. Mechanism 28 below gives a constructive impossibility
-for the SECOND-arg uniform pass-through.
+The `joint_vs_min_conjecture` rules out all variants non-constructively.
+Mechanisms 28 and 28' below give CONSTRUCTIVE impossibilities for both
+uniform-pass-through variants — closing Case 1 and 1' completely.
 -/
 
 /-! ### Mechanism 28 — Uniform pass-through at MCSP-no SECOND arg
@@ -5763,6 +5765,90 @@ theorem no_polytime_uniform_passthrough_at_mcsp_no_second :
       exact h_out_mcsp_no h_out_mcsp_yes
   -- Apply mcsp_not_in_P to derive contradiction
   exact mcsp_not_in_P _ hPolyNotA hDecider
+
+/-! ### Mechanism 28' — Uniform pass-through at MCSP-no FIRST arg
+
+Closes the FIRST-arg variant using the new `of_output_check_second`
+constructor, which puts the algorithm input in F's first slot.
+
+Setup: F (T, s) (parityTT 2, 1) — input in F's FIRST slot, fixed
+MCSP-no witness in F's SECOND slot.
+
+Decider: D(T, s) := "F's output does NOT match (parityTT 2, 1)."
+
+- If (T, s) MCSP-no: uniform pass-through (with T_hard = T, MCSP-no by
+  the hypothesis) gives F (T, s) (parityTT 2, 1) = (parityTT 2, 1).
+  P_eq evaluates to true, so D = false. ✓
+- If (T, s) MCSP-yes: by OR-combiner, MCSP(F output) = MCSP(T, s) ∨
+  MCSP(parityTT 2, 1) = true. Any output matching parityTT 2 at threshold
+  1 has CircuitSize ≥ 2 > 1, hence is MCSP-no — contradiction unless
+  P_eq evaluates to false. So D = true. ✓
+-/
+
+/-- The FIRST-arg variant of M28: F is identity-in-second-arg whenever
+    the first argument is MCSP-no. -/
+def IsUniformlyPassThroughAtMcspNoFirst (F : Combiner) : Prop :=
+  ∀ T_hard : TruthTable, ∀ s_hard : Nat, ¬ MCSP T_hard s_hard →
+    ∀ T s, F (T_hard, s_hard) (T, s) = (T, s)
+
+/-- M28' — THE FIRST-ARG IMPOSSIBILITY:
+    No poly-time OR-combiner is uniformly pass-through at MCSP-no FIRST arg.
+
+    Now formalized using the new `of_output_check_second` constructor. -/
+theorem no_polytime_uniform_passthrough_at_mcsp_no_first :
+    ¬ ∃ F : Combiner,
+      PolyTimeCombiner F ∧
+      IsUniformlyPassThroughAtMcspNoFirst F ∧
+      IsORCombiner F := by
+  rintro ⟨F, hPT, hUniPass, hor⟩
+  -- The poly-time predicate A — uses input in F's FIRST slot
+  let A : MCSPAlgorithm := fun T s =>
+    ParityTT2EqAt1.eval (F (T, s) (parityTT 2, 1)) s = true
+  -- A is poly-time via the NEW of_output_check_second
+  have hPolyA : PolyTimeAlg A :=
+    PolyTimeAlg.of_output_check_second hPT (parityTT 2) 1 ParityTT2EqAt1
+  have hPolyNotA : PolyTimeAlg (fun T s => ¬ A T s) :=
+    PolyTimeAlg.of_alg_not hPolyA
+  have hDecider : IsMCSPDecider (fun T s => ¬ A T s) := by
+    intro T s
+    show (¬ A T s) ↔ MCSP T s
+    constructor
+    · -- ¬ A T s → MCSP T s
+      intro hNotA
+      by_contra hNo
+      apply hNotA
+      -- (T, s) MCSP-no: uniform pass-through with T_hard = T (MCSP-no by hNo)
+      -- gives F (T, s) (parityTT 2, 1) = (parityTT 2, 1)
+      have h_eq : F (T, s) (parityTT 2, 1) = (parityTT 2, 1) :=
+        hUniPass T s hNo (parityTT 2) 1
+      show ParityTT2EqAt1.eval (F (T, s) (parityTT 2, 1)) s = true
+      rw [h_eq, ParityTT2EqAt1_eval]
+      exact ⟨rfl, rfl, parityTT_2_fn_0, parityTT_2_fn_1,
+             parityTT_2_fn_2, parityTT_2_fn_3⟩
+    · -- MCSP T s → ¬ A T s
+      intro hYes hA
+      have hA' : ParityTT2EqAt1.eval (F (T, s) (parityTT 2, 1)) s = true := hA
+      rw [ParityTT2EqAt1_eval] at hA'
+      obtain ⟨hArity, hThresh, hFn0, hFn1, hFn2, hFn3⟩ := hA'
+      have h_out_mcsp_no : ¬ MCSP (F (T, s) (parityTT 2, 1)).1
+                                  (F (T, s) (parityTT 2, 1)).2 := by
+        rw [hThresh]
+        exact matches_parityTT2_at_1_mcsp_no _ hArity hFn0 hFn1 hFn2 hFn3
+      have h_out_mcsp_yes : MCSP (F (T, s) (parityTT 2, 1)).1
+                                  (F (T, s) (parityTT 2, 1)).2 :=
+        (hor T (parityTT 2) s 1).mpr (Or.inl hYes)
+      exact h_out_mcsp_no h_out_mcsp_yes
+  exact mcsp_not_in_P _ hPolyNotA hDecider
+
+/-- COMBINED M28 (both variants): no poly-time OR-combiner is uniformly
+    pass-through in either slot orientation. -/
+theorem no_polytime_uniform_passthrough_or_combiner :
+    (¬ ∃ F : Combiner, PolyTimeCombiner F ∧
+       IsUniformlyPassThroughAtMcspNoFirst F ∧ IsORCombiner F) ∧
+    (¬ ∃ F : Combiner, PolyTimeCombiner F ∧
+       IsUniformlyPassThroughAtMcspNoSecond F ∧ IsORCombiner F) :=
+  ⟨no_polytime_uniform_passthrough_at_mcsp_no_first,
+   no_polytime_uniform_passthrough_at_mcsp_no_second⟩
 
 end GeneralizedIndistinguishability
 
