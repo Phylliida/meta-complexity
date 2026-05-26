@@ -5459,6 +5459,132 @@ theorem absolute_comprehensive_indistinguishability
    polynomial_iteration_indistinguishability hPT,
    polynomial_n_indistinguishability hPT⟩
 
+/-! ## Self-Reduction Angle
+
+The OR-combiner property has a hidden self-reduction structure: when one
+argument is fixed to an MCSP-no witness, F induces a poly-time many-one
+self-reduction of MCSP. Iterated over MCSP-no witnesses, this gives a
+FAMILY of self-reductions parameterized by the witness.
+
+This connects our framework to the literature on MCSP auto-reducibility:
+the question of whether MCSP has any "nontrivial" poly-time many-one
+self-reduction is open and is closely related to the joint-vs-min
+conjecture.
+
+The characterization here is unconditional (no MCSP ∉ P needed); the
+content is purely structural. The prospective new impossibility mechanism
+"F is uniformly pass-through at MCSP-no" requires additional PolyTimeAlg
+infrastructure (composing F with its first slot equal to the input),
+and is left for future work.
+-/
+
+/-- An MCSP self-reduction: a map preserving MCSP-membership. -/
+def IsMcspSelfReduction (φ : TruthTable × Nat → TruthTable × Nat) : Prop :=
+  ∀ T s, MCSP (φ (T, s)).1 (φ (T, s)).2 ↔ MCSP T s
+
+/-- The identity map is trivially an MCSP self-reduction. -/
+theorem id_isMcspSelfReduction :
+    IsMcspSelfReduction (fun p => p) := by
+  intro _ _
+  exact Iff.rfl
+
+/-- ANGLE 2 — first form:
+    Any OR-combiner F, at any MCSP-no first argument, yields an MCSP
+    self-reduction in the second argument.
+
+    The map `p ↦ F (T_hard, s_hard) p` preserves MCSP-membership when
+    (T_hard, s_hard) is MCSP-no. -/
+theorem or_combiner_yields_self_reduction_first
+    {F : Combiner} (hor : IsORCombiner F)
+    (T_hard : TruthTable) (s_hard : Nat) (h_no : ¬ MCSP T_hard s_hard) :
+    IsMcspSelfReduction (fun p => F (T_hard, s_hard) p) := by
+  intro T s
+  exact (or_combiner_characterization hor T_hard s_hard).2 h_no T s
+
+/-- ANGLE 2 — second form (dual):
+    Any OR-combiner F, at any MCSP-no second argument, yields an MCSP
+    self-reduction in the first argument. -/
+theorem or_combiner_yields_self_reduction_second
+    {F : Combiner} (hor : IsORCombiner F)
+    (T_hard : TruthTable) (s_hard : Nat) (h_no : ¬ MCSP T_hard s_hard) :
+    IsMcspSelfReduction (fun p => F p (T_hard, s_hard)) := by
+  intro T s
+  exact (or_combiner_characterization_second hor T_hard s_hard).2 h_no T s
+
+/-- ANGLE 2 — combined: any OR-combiner yields TWO self-reductions per
+    MCSP-no witness (one for each slot orientation). -/
+theorem or_combiner_yields_self_reduction_family
+    {F : Combiner} (hor : IsORCombiner F)
+    (T_hard : TruthTable) (s_hard : Nat) (h_no : ¬ MCSP T_hard s_hard) :
+    IsMcspSelfReduction (fun p => F (T_hard, s_hard) p) ∧
+    IsMcspSelfReduction (fun p => F p (T_hard, s_hard)) :=
+  ⟨or_combiner_yields_self_reduction_first hor T_hard s_hard h_no,
+   or_combiner_yields_self_reduction_second hor T_hard s_hard h_no⟩
+
+/-- An OR-combiner gives concrete self-reductions at the parityTT 2
+    witness — both slot orientations. -/
+theorem or_combiner_yields_self_reduction_at_parity_2
+    {F : Combiner} (hor : IsORCombiner F) :
+    IsMcspSelfReduction (fun p => F (parityTT 2, 1) p) ∧
+    IsMcspSelfReduction (fun p => F p (parityTT 2, 1)) :=
+  or_combiner_yields_self_reduction_family hor (parityTT 2) 1
+    parityTT_2_mcsp_no_at_1
+
+/-- Composition of MCSP self-reductions is an MCSP self-reduction. -/
+theorem comp_isMcspSelfReduction
+    {φ ψ : TruthTable × Nat → TruthTable × Nat}
+    (hφ : IsMcspSelfReduction φ) (hψ : IsMcspSelfReduction ψ) :
+    IsMcspSelfReduction (fun p => φ (ψ p)) := by
+  intro T s
+  have h1 := hφ (ψ (T, s)).1 (ψ (T, s)).2
+  rw [Prod.mk.eta] at h1
+  exact h1.trans (hψ T s)
+
+/-- A "uniform pass-through" predicate: F is the identity in the second
+    argument whenever the first argument is MCSP-no. -/
+def IsUniformlyPassThroughAtMcspNo (F : Combiner) : Prop :=
+  ∀ T_hard : TruthTable, ∀ s_hard : Nat, ¬ MCSP T_hard s_hard →
+    ∀ T s, F (T_hard, s_hard) (T, s) = (T, s)
+
+/-- An OR-combiner that is uniformly pass-through at MCSP-no first arg
+    has its self-reduction equal to the identity at every MCSP-no
+    witness. -/
+theorem uniform_passthrough_implies_identity_self_reduction
+    {F : Combiner} (hUniPass : IsUniformlyPassThroughAtMcspNo F)
+    (T_hard : TruthTable) (s_hard : Nat) (h_no : ¬ MCSP T_hard s_hard) :
+    (fun p => F (T_hard, s_hard) p) = (fun p => p) := by
+  funext p
+  obtain ⟨T, s⟩ := p
+  exact hUniPass T_hard s_hard h_no T s
+
+/-! ### Connecting to MCSP auto-reducibility
+
+The above shows that any poly-time OR-combiner F yields a poly-time-
+computable family of MCSP self-reductions. The literature on MCSP
+auto-reducibility (e.g., Allender et al., Hirahara) asks whether MCSP
+has "nontrivial" poly-time many-one self-reductions.
+
+Two intriguing cases:
+
+1. **Uniform pass-through.** If F is identity-in-second-arg at every
+   MCSP-no first arg, then F at fixed MCSP-yes first arg must produce
+   MCSP-yes outputs regardless of input — i.e., F "switches behavior"
+   based on MCSP-status of its first arg. But F is poly-time and cannot
+   decide MCSP. This intuitively forces a contradiction.
+
+   Making this rigorous requires a PolyTimeAlg constructor allowing F's
+   FIRST slot to receive the algorithm's input (existing `of_compose`
+   instead fixes F's first slot and feeds input to the second).
+
+2. **Non-identity uniformly.** If F is NEVER identity at MCSP-no first
+   arg, F gives a "genuinely structural" family of self-reductions.
+   Whether such families exist for MCSP is open.
+
+The `joint_vs_min_conjecture` rules out both, but does so non-
+constructively. A constructive impossibility for either case would
+sharpen the framework's coverage.
+-/
+
 end GeneralizedIndistinguishability
 
 end GenuinelyUnboundedConstruction
