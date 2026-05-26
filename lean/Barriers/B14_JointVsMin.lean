@@ -129,6 +129,34 @@ def InputModification.eval : InputModification → TruthTable → TruthTable
   | .shift_arity_down delta, T => { T with arity := T.arity - delta }
   | .compose m1 m2, T => m1.eval (m2.eval T)
 
+/-- An EVEN RICHER bound class. Polynomials over (T.arity, s, T.fn at fixed
+    positions). Captures depth/count that depend on input bits at specific
+    fixed positions, in addition to arity and threshold. -/
+inductive InputFunctional : Type
+  | const (n : Nat) : InputFunctional
+  | s_var : InputFunctional
+  | arity_var : InputFunctional
+  | fn_at_indicator (k : Nat) : InputFunctional   -- 1 if T.fn k, else 0
+  | add : InputFunctional → InputFunctional → InputFunctional
+  | mul : InputFunctional → InputFunctional → InputFunctional
+  | pow_const : InputFunctional → Nat → InputFunctional
+  | succ : InputFunctional → InputFunctional
+  | max_op : InputFunctional → InputFunctional → InputFunctional
+  | min_op : InputFunctional → InputFunctional → InputFunctional
+
+/-- Evaluate an InputFunctional at (T, s) — i.e., on the algorithm's input. -/
+def InputFunctional.eval : InputFunctional → TruthTable → Nat → Nat
+  | .const n, _, _ => n
+  | .s_var, _, s => s
+  | .arity_var, T, _ => T.arity
+  | .fn_at_indicator k, T, _ => if T.fn k then 1 else 0
+  | .add p q, T, s => p.eval T s + q.eval T s
+  | .mul p q, T, s => p.eval T s * q.eval T s
+  | .pow_const p n, T, s => (p.eval T s) ^ n
+  | .succ p, T, s => p.eval T s + 1
+  | .max_op p q, T, s => max (p.eval T s) (q.eval T s)
+  | .min_op p q, T, s => min (p.eval T s) (q.eval T s)
+
 /-- A richer polynomial class over BOTH the input arity AND the algorithm's
     threshold s. Captures depth/count functions that depend on the input
     truth table's arity (not just s). -/
@@ -1174,6 +1202,21 @@ inductive PolyTimeAlg : MCSPAlgorithm → Prop
         P.eval (fun i =>
           iterF F (hards i) ((depth_bounds i).eval T.arity s)
                  ((mods i).eval T, (shifts i).eval T.arity s)) s = true)
+  -- ✨ HYPER-MEGA: bounds depending on T.arity, s, AND T.fn at fixed positions ✨
+  | of_input_functional_check {F : Combiner}
+      (_ : PolyTimeCombiner F) (T_hard : TruthTable) (s_hard : Nat)
+      (depth_fn : InputFunctional) (P : OutputCheck) :
+      PolyTimeAlg (fun T s =>
+        P.eval (iterF F (T_hard, s_hard) (depth_fn.eval T s) (T, s)) s = true)
+  -- HYPER-MEGA N-ARY: per-slot InputFunctional depths
+  | of_multi_input_functional_check {F : Combiner}
+      (_ : PolyTimeCombiner F) (n : Nat)
+      (hards : Fin n → TruthTable × Nat)
+      (depth_fns : Fin n → InputFunctional)
+      (P : MultiOutputCheck n) :
+      PolyTimeAlg (fun T s =>
+        P.eval (fun i =>
+          iterF F (hards i) ((depth_fns i).eval T s) (T, s)) s = true)
 
 /-- MCSP ∉ P: no poly-time algorithm correctly decides MCSP.
     This is the standard meta-complexity assumption. -/
@@ -4620,6 +4663,34 @@ theorem multi_modified_indistinguishability
   intro hDec
   exact mcsp_not_in_P _
     (PolyTimeAlg.of_multi_modified_check hPT n hards mods P) hDec
+
+/-- ✨ INPUT-FUNCTIONAL INDISTINGUISHABILITY ✨
+
+    Iteration depth can depend on T.arity, s, AND T.fn at FIXED positions
+    (each position read in poly-time). No such extraction can decide MCSP. -/
+theorem input_functional_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (T_hard : TruthTable) (s_hard : Nat)
+    (depth_fn : InputFunctional) (P : OutputCheck) :
+    ¬ IsMCSPDecider (fun T s =>
+      P.eval (iterF F (T_hard, s_hard) (depth_fn.eval T s) (T, s)) s = true) := by
+  intro hDec
+  exact mcsp_not_in_P _
+    (PolyTimeAlg.of_input_functional_check hPT T_hard s_hard depth_fn P) hDec
+
+/-- ✨ MULTI-SLOT INPUT-FUNCTIONAL INDISTINGUISHABILITY ✨
+
+    Each of n slots has its OWN InputFunctional depth function. -/
+theorem multi_input_functional_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (n : Nat) (hards : Fin n → TruthTable × Nat)
+    (depth_fns : Fin n → InputFunctional) (P : MultiOutputCheck n) :
+    ¬ IsMCSPDecider (fun T s =>
+      P.eval (fun i =>
+        iterF F (hards i) ((depth_fns i).eval T s) (T, s)) s = true) := by
+  intro hDec
+  exact mcsp_not_in_P _
+    (PolyTimeAlg.of_multi_input_functional_check hPT n hards depth_fns P) hDec
 
 /-- 🌌💎🎯 THE MEGA INDISTINGUISHABILITY THEOREM 🎯💎🌌
 
