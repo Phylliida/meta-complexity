@@ -1099,6 +1099,25 @@ inductive PolyTimeAlg : MCSPAlgorithm → Prop
   -- INPUT-FUNCTION-VALUE primitives (reading T.fn at specific positions)
   | of_input_fn_check (k : Nat) (b : Bool) :
       PolyTimeAlg (fun T _ => decide (T.fn k = b))
+  -- INPUT-FN AGGREGATION at finitely many positions
+  | of_input_fn_all_at (positions : List Nat) (b : Bool) :
+      PolyTimeAlg (fun T _ =>
+        positions.all (fun k => decide (T.fn k = b)) = true)
+  | of_input_fn_any_at (positions : List Nat) (b : Bool) :
+      PolyTimeAlg (fun T _ =>
+        positions.any (fun k => decide (T.fn k = b)) = true)
+  -- SHIFTED-INPUT extractions: F applied at (T, shift.eval s)
+  | of_shifted_input_check {F : Combiner}
+      (_ : PolyTimeCombiner F) (T_hard : TruthTable) (s_hard : Nat)
+      (shift : PolyTimeDepth) (P : OutputCheck) :
+      PolyTimeAlg (fun T s =>
+        P.eval (F (T_hard, s_hard) (T, shift.eval s)) s = true)
+  -- ARITY-SHIFTED-INPUT extractions: shift bound depends on (T.arity, s)
+  | of_arity_shifted_input_check {F : Combiner}
+      (_ : PolyTimeCombiner F) (T_hard : TruthTable) (s_hard : Nat)
+      (shift : PolyTimeBound) (P : OutputCheck) :
+      PolyTimeAlg (fun T s =>
+        P.eval (F (T_hard, s_hard) (T, shift.eval T.arity s)) s = true)
 
 /-- MCSP ∉ P: no poly-time algorithm correctly decides MCSP.
     This is the standard meta-complexity assumption. -/
@@ -4467,6 +4486,48 @@ theorem input_fn_check_not_mcsp_decider (k : Nat) (b : Bool) :
     ¬ IsMCSPDecider (fun T _ => decide (T.fn k = b) = true) := by
   intro hDec
   exact mcsp_not_in_P _ (PolyTimeAlg.of_input_fn_check k b) hDec
+
+/-- INPUT-FN AGGREGATION at finitely many positions cannot decide MCSP. -/
+theorem input_fn_all_at_not_mcsp_decider (positions : List Nat) (b : Bool) :
+    ¬ IsMCSPDecider (fun T _ =>
+      positions.all (fun k => decide (T.fn k = b)) = true) := by
+  intro hDec
+  exact mcsp_not_in_P _ (PolyTimeAlg.of_input_fn_all_at positions b) hDec
+
+theorem input_fn_any_at_not_mcsp_decider (positions : List Nat) (b : Bool) :
+    ¬ IsMCSPDecider (fun T _ =>
+      positions.any (fun k => decide (T.fn k = b)) = true) := by
+  intro hDec
+  exact mcsp_not_in_P _ (PolyTimeAlg.of_input_fn_any_at positions b) hDec
+
+/-- ⏩ SHIFTED-INPUT INDISTINGUISHABILITY ⏩
+
+    For any poly-time F, any polynomial shift, any OutputCheck:
+    applying F at shifted (T, shift.eval s) and analyzing the output
+    cannot decide MCSP T s. -/
+theorem shifted_input_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (T_hard : TruthTable) (s_hard : Nat)
+    (shift : PolyTimeDepth) (P : OutputCheck) :
+    ¬ IsMCSPDecider (fun T s =>
+      P.eval (F (T_hard, s_hard) (T, shift.eval s)) s = true) := by
+  intro hDec
+  exact mcsp_not_in_P _
+    (PolyTimeAlg.of_shifted_input_check hPT T_hard s_hard shift P) hDec
+
+/-- ⏩ ARITY-SHIFTED-INPUT INDISTINGUISHABILITY ⏩
+
+    Shift can depend on (T.arity, s) via PolyTimeBound. Strictly more
+    expressive than shift in s alone. -/
+theorem arity_shifted_input_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (T_hard : TruthTable) (s_hard : Nat)
+    (shift : PolyTimeBound) (P : OutputCheck) :
+    ¬ IsMCSPDecider (fun T s =>
+      P.eval (F (T_hard, s_hard) (T, shift.eval T.arity s)) s = true) := by
+  intro hDec
+  exact mcsp_not_in_P _
+    (PolyTimeAlg.of_arity_shifted_input_check hPT T_hard s_hard shift P) hDec
 
 /-- 🪞 SELF-COMPOSED INDISTINGUISHABILITY 🪞
 
