@@ -5214,6 +5214,111 @@ theorem F_pure_provably_requires_conjecture :
 end ProvablyRequiresConjecture
 
 /-
+  ===============================================================
+  F WHERE IMPOSSIBILITY ⟺ JOINT-VS-MIN (IFF)
+  ===============================================================
+
+  An even sharper construction: F where ¬ (F is poly-time OR-combiner)
+  IS EQUIVALENT to the joint-vs-min conjecture itself.
+
+  This means: any mechanism that disproves F (shows F can't be poly-time
+  OR-combiner) automatically PROVES the joint-vs-min conjecture.
+
+  Construction: use Classical.choice to pick F as a witness IF any
+  exists, else use a default. Then F has poly-time-OR-combiner properties
+  iff the conjecture is FALSE.
+-/
+
+section IffConstruction
+
+/-- F_iff: a Combiner that's poly-time AND OR-combiner iff the
+    joint-vs-min conjecture is FALSE.
+
+    Construction: if some such F exists, use Classical.choose to extract
+    it. Otherwise use a default (which doesn't satisfy the properties). -/
+noncomputable def F_iff : Combiner :=
+  if h : ∃ F : Combiner, PolyTimeCombiner F ∧ IsORCombiner F then
+    Classical.choose h
+  else
+    default
+
+/-- THE EQUIVALENCE THEOREM:
+    Disproving F_iff's poly-time-OR-combiner-ness is IFF the joint-vs-min
+    conjecture.
+
+    LEFT → RIGHT: if we prove F_iff isn't poly-time OR-combiner, then by
+    construction, no poly-time OR-combiner exists at all (joint-vs-min).
+
+    RIGHT → LEFT: if joint-vs-min holds, no F exists, so F_iff = default,
+    which (by construction) isn't poly-time OR-combiner. -/
+theorem F_iff_disproof_equiv_joint_vs_min :
+    ¬ (PolyTimeCombiner F_iff ∧ IsORCombiner F_iff) ↔
+    ¬ ∃ F : Combiner, PolyTimeCombiner F ∧ IsORCombiner F := by
+  constructor
+  · -- LEFT → RIGHT
+    intro hF_iff_fails hExists
+    apply hF_iff_fails
+    -- F_iff = Classical.choose hExists, which has both properties
+    have h_unfold : F_iff = Classical.choose hExists := by
+      unfold F_iff
+      exact dif_pos hExists
+    rw [h_unfold]
+    exact Classical.choose_spec hExists
+  · -- RIGHT → LEFT
+    intro hNoExists hF_iff_props
+    -- F_iff has both properties → witness for ∃ F
+    exact hNoExists ⟨F_iff, hF_iff_props⟩
+
+/-- COROLLARY: F_iff IS poly-time OR-combiner IFF joint-vs-min is FALSE. -/
+theorem F_iff_works_iff_joint_vs_min_false :
+    (PolyTimeCombiner F_iff ∧ IsORCombiner F_iff) ↔
+    ∃ F : Combiner, PolyTimeCombiner F ∧ IsORCombiner F := by
+  constructor
+  · intro h; exact ⟨F_iff, h⟩
+  · intro hExists
+    have h_unfold : F_iff = Classical.choose hExists := by
+      unfold F_iff
+      exact dif_pos hExists
+    rw [h_unfold]
+    exact Classical.choose_spec hExists
+
+/-- DIRECT FORMULATION: any proof that F_iff isn't a poly-time OR-combiner
+    is EXACTLY a proof of joint-vs-min conjecture. -/
+theorem proving_F_iff_impossible_is_proving_conjecture :
+    ¬ (PolyTimeCombiner F_iff ∧ IsORCombiner F_iff) →
+    ¬ ∃ F : Combiner, PolyTimeCombiner F ∧ IsORCombiner F :=
+  F_iff_disproof_equiv_joint_vs_min.mp
+
+/-- AND THE REVERSE: assuming joint-vs-min gives F_iff's impossibility. -/
+theorem conjecture_implies_F_iff_impossible
+    (hConj : ¬ ∃ F : Combiner, PolyTimeCombiner F ∧ IsORCombiner F) :
+    ¬ (PolyTimeCombiner F_iff ∧ IsORCombiner F_iff) :=
+  F_iff_disproof_equiv_joint_vs_min.mpr hConj
+
+/-
+  STRUCTURAL CONCLUSION:
+
+  F_iff is the SHARPEST possible adversarial construction:
+  - F_iff is poly-time OR-combiner iff some such F exists (iff
+    joint-vs-min is FALSE).
+  - Disproving F_iff is EQUIVALENT to proving joint-vs-min.
+
+  Any 'new mechanism' that catches F_iff would BY DEFINITION prove
+  joint-vs-min. This is the formal version of 'a mechanism catching
+  F_pure_adversarial would essentially be the conjecture.'
+
+  PROVING JOINT-VS-MIN VIA F_IFF:
+  To prove joint-vs-min, it suffices to prove
+  ¬ (PolyTimeCombiner F_iff ∧ IsORCombiner F_iff). The two are
+  logically equivalent (by F_iff_disproof_equiv_joint_vs_min).
+
+  This is a clean fixed-point structure: the conjecture is exactly
+  the assertion about a specific F (namely F_iff).
+-/
+
+end IffConstruction
+
+/-
   STRUCTURAL CONCLUSION:
 
   We tried to construct an adversarial F that bypasses bounded output (3),
