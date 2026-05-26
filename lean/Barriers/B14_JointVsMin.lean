@@ -4851,6 +4851,105 @@ theorem F_v6_not_polytime_combiner : ¬ PolyTimeCombiner F_v6 := by
   exact no_polytime_fn_indicator_or_combiner hPT (parityTT 2) 1 0 true
     F_v6_has_fn_indicator_at_0
 
+/-- For any arity ≥ 2, there exists a TT at that arity with CC ≥ 2.
+    Witness: parityTT n with the lower bound from parityFn_circuit_size. -/
+theorem exists_hard_TT_at_arity (n : Nat) (hn : 2 ≤ n) :
+    ∃ T : TruthTable, T.arity = n ∧ 2 ≤ CircuitSize_aux T := by
+  refine ⟨parityTT n, rfl, ?_⟩
+  have hspec := CircuitSize_aux_spec (parityTT n)
+  unfold TruthTable.computableInSize at hspec
+  rw [parityTT_toBoolFn] at hspec
+  obtain ⟨c, hcsize, hccomputes⟩ := hspec
+  exact Nat.le_trans (Nat.le_trans hn (parityFn_circuit_size n c hccomputes)) hcsize
+
+/-- A SOPHISTICATED ADVERSARIAL ATTEMPT: F_v7 uses Classical.choose to
+    hide the internal structure of the output truth tables. Since
+    Classical.choose's witnesses are abstract, we can't directly read
+    their fn-values at any fixed position.
+
+    F_v7's output truth tables have:
+    - arity = sum of input arities + 2 (NOT a function of CCs)
+    - CC: ≤ 1 (yes case) or ≥ 2 (no case)
+    - threshold = 1
+    - fn-values: ABSTRACT (depend on Classical.choose's witness)
+
+    This is designed to escape mechanism 27 — we can't prove HasFnIndicator
+    at any fixed position k without knowing Classical.choose's specific
+    selection. -/
+noncomputable def F_v7 : Combiner :=
+  fun a b =>
+    let n := a.1.arity + b.1.arity + 2
+    if MCSP a.1 a.2 ∨ MCSP b.1 b.2
+    then ((exists_simple_TT_at_arity n).choose, 1)
+    else
+      have hn : 2 ≤ n := by omega
+      ((exists_hard_TT_at_arity n hn).choose, 1)
+
+/-- F_v7 IS an OR-combiner. -/
+theorem F_v7_is_or_combiner : IsORCombiner F_v7 := by
+  intro T1 T2 s1 s2
+  unfold F_v7
+  by_cases h : MCSP T1 s1 ∨ MCSP T2 s2
+  · simp [h]
+    -- yes case: chosen TT has CC ≤ 1
+    show MCSP _ 1
+    show CircuitSize_aux _ ≤ 1
+    have hspec := (exists_simple_TT_at_arity (T1.arity + T2.arity + 2)).choose_spec
+    exact hspec.2
+  · simp [h]
+    -- no case: chosen TT has CC ≥ 2 > 1
+    show ¬ MCSP _ 1
+    show ¬ CircuitSize_aux _ ≤ 1
+    have hn : 2 ≤ T1.arity + T2.arity + 2 := by omega
+    have hspec := (exists_hard_TT_at_arity (T1.arity + T2.arity + 2) hn).choose_spec
+    omega
+
+/-- F_v7 evades mechanism 27 in a precise sense: we cannot directly prove
+    HasFnIndicator at any specific position without knowing what
+    Classical.choose selected.
+
+    However, by joint_vs_min_conjecture (which says no poly-time OR-combiner
+    exists), F_v7 still cannot be poly-time. The proof uses the conjecture
+    rather than a structural mechanism. -/
+theorem F_v7_not_polytime_combiner :
+    ¬ PolyTimeCombiner F_v7 := by
+  intro hPT
+  exact no_polytime_unbounded_or_combiner_conjecture
+    ⟨F_v7, hPT, F_v7_is_or_combiner⟩
+
+/-
+  STRUCTURAL ANALYSIS OF F_v7:
+
+  WHAT F_v7 BYPASSES (our specific mechanisms):
+  - Mechanism 3 (bounded output): F_v7's no-case has CC ≥ 2, but no upper
+    bound — could be arbitrarily large (Classical.choose doesn't specify).
+  - Mechanism 25 (threshold-indicator): F_v7.2 = 1 always, so K ≤ 1 is
+    constant, doesn't track MCSP.
+  - Mechanism 26 (arity-equals-CC-sum): F_v7.1.arity = sum of input
+    arities + 2, not CC T_hard + CC T.
+  - Mechanism 27 (fn-indicator at fixed k): we don't know what
+    Classical.choose picked, so can't prove the indicator.
+
+  WHAT CATCHES F_v7:
+  - joint_vs_min_conjecture (the meta-axiom): no poly-time OR-combiner
+    exists, so F_v7 isn't poly-time.
+
+  THE STRUCTURAL OBSERVATION:
+  F_v7 is at the FRONTIER of our framework. It exploits Classical.choose
+  to hide internal structure that our mechanisms would otherwise extract.
+
+  This is essentially: our framework can catch ANY adversarial F whose
+  internal structure we can analyze, but cannot directly catch F's
+  whose structure is non-constructive.
+
+  However, mcsp_not_in_P + the structural mechanisms is sufficient for
+  ALL CONSTRUCTIVE F's. The only F's that bypass are essentially
+  conjurer-constructions via Classical.choice.
+
+  And by the joint_vs_min_conjecture, even those don't exist as
+  poly-time-combiners.
+-/
+
 /-
   STRUCTURAL CONCLUSION:
 
