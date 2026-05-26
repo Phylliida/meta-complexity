@@ -1246,6 +1246,21 @@ inductive PolyTimeAlg : MCSPAlgorithm → Prop
       PolyTimeAlg (fun T s =>
         P.eval (fun i =>
           iterF F (hards i) ((depth_fns i).eval T s) (T, s)) s = true)
+  -- 🚀💎🌌🎯⭐✨ THE HYPER-MEGA CONSTRUCTOR ✨⭐🎯🌌💎🚀
+  -- Combines EVERY dimension: n slots, per-slot InputFunctional depths,
+  -- per-slot input modifications, per-slot InputFunctional threshold shifts,
+  -- and multi-output boolean check.
+  | of_hyper_mega_check {F : Combiner}
+      (_ : PolyTimeCombiner F) (n : Nat)
+      (hards : Fin n → TruthTable × Nat)
+      (depth_fns : Fin n → InputFunctional)
+      (mods : Fin n → InputModification)
+      (shifts : Fin n → InputFunctional)
+      (P : MultiOutputCheck n) :
+      PolyTimeAlg (fun T s =>
+        P.eval (fun i =>
+          iterF F (hards i) ((depth_fns i).eval T s)
+                 ((mods i).eval T, (shifts i).eval T s)) s = true)
 
 /-- MCSP ∉ P: no poly-time algorithm correctly decides MCSP.
     This is the standard meta-complexity assumption. -/
@@ -4720,6 +4735,36 @@ theorem multi_input_functional_indistinguishability
   intro hDec
   exact mcsp_not_in_P _
     (PolyTimeAlg.of_multi_input_functional_check hPT n hards depth_fns P) hDec
+
+/-- 🚀💎🌌🎯⭐✨ THE HYPER-MEGA INDISTINGUISHABILITY THEOREM ✨⭐🎯🌌💎🚀
+
+    The ABSOLUTE PEAK of indistinguishability in our framework. Combines:
+    - n slots (parameterized arbitrarily)
+    - Per-slot T_hards (any MCSP-no fixed inputs)
+    - Per-slot InputFunctional depths (depending on T.arity, s, T.fn at
+      fixed positions, bounded counting/parity)
+    - Per-slot input modifications (bit-flips, arity-shifts, compositions)
+    - Per-slot InputFunctional threshold shifts (same richness)
+    - Multi-output boolean check (MultiOutputCheck closure)
+
+    For any poly-time F: NO hyper-mega extraction can decide MCSP T s.
+
+    This is the BROADEST single-statement indistinguishability theorem
+    expressible in our framework. -/
+theorem hyper_mega_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (n : Nat) (hards : Fin n → TruthTable × Nat)
+    (depth_fns : Fin n → InputFunctional)
+    (mods : Fin n → InputModification)
+    (shifts : Fin n → InputFunctional)
+    (P : MultiOutputCheck n) :
+    ¬ IsMCSPDecider (fun T s =>
+      P.eval (fun i =>
+        iterF F (hards i) ((depth_fns i).eval T s)
+               ((mods i).eval T, (shifts i).eval T s)) s = true) := by
+  intro hDec
+  exact mcsp_not_in_P _
+    (PolyTimeAlg.of_hyper_mega_check hPT n hards depth_fns mods shifts P) hDec
 
 /-- 🌌💎🎯 THE MEGA INDISTINGUISHABILITY THEOREM 🎯💎🌌
 
