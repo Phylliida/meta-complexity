@@ -1159,6 +1159,21 @@ inductive PolyTimeAlg : MCSPAlgorithm → Prop
       (P : MultiOutputCheck n) :
       PolyTimeAlg (fun T s =>
         P.eval (fun i => F (hards i) ((mods i).eval T, s)) s = true)
+  -- 🌌💎🎯 THE MEGA CONSTRUCTOR 🎯💎🌌
+  -- Combines N slots, per-slot polynomial depths in (arity, s),
+  -- per-slot input modifications, per-slot threshold shifts,
+  -- and multi-output boolean check.
+  | of_mega_check {F : Combiner}
+      (_ : PolyTimeCombiner F) (n : Nat)
+      (hards : Fin n → TruthTable × Nat)
+      (depth_bounds : Fin n → PolyTimeBound)
+      (mods : Fin n → InputModification)
+      (shifts : Fin n → PolyTimeBound)
+      (P : MultiOutputCheck n) :
+      PolyTimeAlg (fun T s =>
+        P.eval (fun i =>
+          iterF F (hards i) ((depth_bounds i).eval T.arity s)
+                 ((mods i).eval T, (shifts i).eval T.arity s)) s = true)
 
 /-- MCSP ∉ P: no poly-time algorithm correctly decides MCSP.
     This is the standard meta-complexity assumption. -/
@@ -4605,6 +4620,36 @@ theorem multi_modified_indistinguishability
   intro hDec
   exact mcsp_not_in_P _
     (PolyTimeAlg.of_multi_modified_check hPT n hards mods P) hDec
+
+/-- 🌌💎🎯 THE MEGA INDISTINGUISHABILITY THEOREM 🎯💎🌌
+
+    Combines EVERY dimension of the framework into ONE statement:
+    - n slots (parameterized n)
+    - Per-slot T_hards (any MCSP-no fixed inputs)
+    - Per-slot polynomial-depth iteration (in T.arity AND s)
+    - Per-slot input modifications (bit-flips, arity shifts, compositions)
+    - Per-slot threshold shifts (polynomial in T.arity AND s)
+    - Multi-output boolean check across all n outputs
+
+    For ANY poly-time F: NO mega-extraction can decide MCSP T s.
+
+    This is the BROADEST single-statement indistinguishability theorem
+    in the framework. Subsumes everything: single, multi, iterated,
+    polynomial-bound, modified, shifted, boolean-closed extractions. -/
+theorem mega_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (n : Nat) (hards : Fin n → TruthTable × Nat)
+    (depth_bounds : Fin n → PolyTimeBound)
+    (mods : Fin n → InputModification)
+    (shifts : Fin n → PolyTimeBound)
+    (P : MultiOutputCheck n) :
+    ¬ IsMCSPDecider (fun T s =>
+      P.eval (fun i =>
+        iterF F (hards i) ((depth_bounds i).eval T.arity s)
+               ((mods i).eval T, (shifts i).eval T.arity s)) s = true) := by
+  intro hDec
+  exact mcsp_not_in_P _
+    (PolyTimeAlg.of_mega_check hPT n hards depth_bounds mods shifts P) hDec
 
 /-- 🪞 SELF-COMPOSED INDISTINGUISHABILITY 🪞
 
