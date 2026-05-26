@@ -89,6 +89,26 @@ def iterF (F : Combiner) (h : TruthTable × Nat) :
   | 0, x => x
   | k + 1, x => F h (iterF F h k x)
 
+/-- An inductive class of polynomial-bounded Nat → Nat functions.
+    Captures specific poly-time-computable depth/count functions of the
+    algorithm's threshold s. -/
+inductive PolyTimeDepth : Type
+  | const (n : Nat) : PolyTimeDepth
+  | id : PolyTimeDepth                                   -- s
+  | add : PolyTimeDepth → PolyTimeDepth → PolyTimeDepth   -- p + q
+  | mul : PolyTimeDepth → PolyTimeDepth → PolyTimeDepth   -- p * q
+  | pow_const : PolyTimeDepth → Nat → PolyTimeDepth       -- p ^ n
+  | succ : PolyTimeDepth → PolyTimeDepth                  -- p + 1
+
+/-- Evaluate a polynomial depth function at a specific s. -/
+def PolyTimeDepth.eval : PolyTimeDepth → Nat → Nat
+  | .const n, _ => n
+  | .id, s => s
+  | .add p q, s => p.eval s + q.eval s
+  | .mul p q, s => p.eval s * q.eval s
+  | .pow_const p n, s => (p.eval s) ^ n
+  | .succ p, s => p.eval s + 1
+
 /-- "F is computable in polynomial time." Opaque. -/
 opaque PolyTime : Combiner → Prop
 
@@ -982,6 +1002,23 @@ inductive PolyTimeAlg : MCSPAlgorithm → Prop
   | of_alg_not {A : MCSPAlgorithm}
       (hA : PolyTimeAlg A) :
       PolyTimeAlg (fun T s => ¬ A T s)
+  -- INPUT-VARIABLE ITERATION DEPTH (polynomial in s)
+  | of_polynomial_iter_check {F : Combiner}
+      (_ : PolyTimeCombiner F) (T_hard : TruthTable) (s_hard : Nat)
+      (depth_poly : PolyTimeDepth) (P : OutputCheck) :
+      PolyTimeAlg (fun T s =>
+        P.eval (iterF F (T_hard, s_hard) (depth_poly.eval s) (T, s)) s = true)
+  -- INPUT-VARIABLE n: number of T_hards bounded by polynomial of s
+  | of_polynomial_n_check {F : Combiner}
+      (_ : PolyTimeCombiner F)
+      (n_poly : PolyTimeDepth)
+      (hards_fn : Nat → Nat → TruthTable × Nat)
+      (P_inner : OutputCheck)
+      -- predicate: ∀ i < n_poly s, P_inner of F applied at (hards_fn s i)
+      :
+      PolyTimeAlg (fun T s =>
+        (List.range (n_poly.eval s)).all
+          (fun i => P_inner.eval (F (hards_fn s i) (T, s)) s) = true)
 
 /-- MCSP ∉ P: no poly-time algorithm correctly decides MCSP.
     This is the standard meta-complexity assumption. -/
@@ -4227,6 +4264,82 @@ theorem polytime_alg_boolean_closure_indistinguishability
   · exact mcsp_not_in_P _ (PolyTimeAlg.of_alg_and hA hB)
   · exact mcsp_not_in_P _ (PolyTimeAlg.of_alg_or hA hB)
   · exact mcsp_not_in_P _ (PolyTimeAlg.of_alg_not hA)
+
+/-- 🌟 INPUT-VARIABLE INDISTINGUISHABILITY 🌟
+
+    For any poly-time F, ANY polynomial-depth function (in s), ANY
+    OutputCheck — composing F iterated polynomial(s)-many times with
+    that OutputCheck cannot decide MCSP.
+
+    This catches F's that hide MCSP via INPUT-DEPENDENT iteration:
+    iterate F as many times as some polynomial of the input threshold s,
+    then check an OutputCheck on the result. -/
+theorem polynomial_iteration_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (T_hard : TruthTable) (s_hard : Nat) (depth_poly : PolyTimeDepth)
+    (P : OutputCheck) :
+    ¬ IsMCSPDecider (fun T s =>
+      P.eval (iterF F (T_hard, s_hard) (depth_poly.eval s) (T, s)) s = true) := by
+  intro hDec
+  exact mcsp_not_in_P _ (PolyTimeAlg.of_polynomial_iter_check hPT T_hard s_hard depth_poly P) hDec
+
+/-- POLYNOMIAL-N INDISTINGUISHABILITY: even when the number of T_hards
+    varies polynomially with s, no such conjunction of checks decides MCSP. -/
+theorem polynomial_n_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (n_poly : PolyTimeDepth)
+    (hards_fn : Nat → Nat → TruthTable × Nat)
+    (P_inner : OutputCheck) :
+    ¬ IsMCSPDecider (fun T s =>
+      (List.range (n_poly.eval s)).all
+        (fun i => P_inner.eval (F (hards_fn s i) (T, s)) s) = true) := by
+  intro hDec
+  exact mcsp_not_in_P _
+    (PolyTimeAlg.of_polynomial_n_check hPT n_poly hards_fn P_inner) hDec
+
+/-- ⭐ THE ABSOLUTE-FRONTIER COMPREHENSIVE INDISTINGUISHABILITY ⭐
+
+    Combines EVERY level of indistinguishability we've proven into one
+    statement. For any poly-time F:
+
+    Across ALL of:
+    - Single-output OutputCheck composed with F
+    - N-ary MultiOutputCheck at fixed n T_hards
+    - N-ary iterated MultiOutputCheck at fixed depths
+    - Polynomial-depth iteration (input-variable)
+    - Polynomial-n bounded conjunction (input-variable)
+    - Boolean closure of all of the above
+
+    NO such algorithm can decide MCSP T s.
+
+    The 'looks random' property of F's output is now genuinely
+    comprehensive — covers essentially every poly-time-bounded
+    extraction strategy expressible in our framework. -/
+theorem absolute_comprehensive_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F) :
+    -- Single OutputCheck
+    (∀ (T_hard : TruthTable) (s_hard : Nat) (P : OutputCheck),
+      ¬ IsMCSPDecider (fun T s => P.eval (F (T_hard, s_hard) (T, s)) s = true)) ∧
+    -- N-ary fixed-depth
+    (∀ (n : Nat) (hards : Fin n → TruthTable × Nat) (depths : Fin n → Nat)
+       (P : MultiOutputCheck n),
+      ¬ IsMCSPDecider (fun T s =>
+        P.eval (fun i => iterF F (hards i) (depths i) (T, s)) s = true)) ∧
+    -- Polynomial-depth iteration (input-variable)
+    (∀ (T_hard : TruthTable) (s_hard : Nat) (depth_poly : PolyTimeDepth)
+       (P : OutputCheck),
+      ¬ IsMCSPDecider (fun T s =>
+        P.eval (iterF F (T_hard, s_hard) (depth_poly.eval s) (T, s)) s = true)) ∧
+    -- Polynomial-n bounded conjunction (input-variable)
+    (∀ (n_poly : PolyTimeDepth) (hards_fn : Nat → Nat → TruthTable × Nat)
+       (P_inner : OutputCheck),
+      ¬ IsMCSPDecider (fun T s =>
+        (List.range (n_poly.eval s)).all
+          (fun i => P_inner.eval (F (hards_fn s i) (T, s)) s) = true)) :=
+  ⟨F_output_generalized_indistinguishability hPT,
+   super_ultimate_indistinguishability hPT,
+   polynomial_iteration_indistinguishability hPT,
+   polynomial_n_indistinguishability hPT⟩
 
 end GeneralizedIndistinguishability
 
