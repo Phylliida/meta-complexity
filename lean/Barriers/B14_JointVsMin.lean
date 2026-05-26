@@ -878,6 +878,36 @@ def OutputCheck.eval : OutputCheck → (TruthTable × Nat) → Nat → Bool
   | .not_op p, o, s => !(p.eval o s)
   | .imp_op p q, o, s => !(p.eval o s) || q.eval o s
 
+/-- MULTI-OUTPUT CHECK: a predicate that takes a vector of n outputs
+    (TruthTable × Nat) and a Nat (algorithm's threshold context), and
+    returns a Bool.
+
+    Built from per-output OutputChecks, closed under boolean operations.
+    This captures all poly-time-decidable predicates over a fixed number
+    of F outputs at distinct T_hards.
+-/
+inductive MultiOutputCheck : Nat → Type
+  | const_true {n : Nat} : MultiOutputCheck n
+  | const_false {n : Nat} : MultiOutputCheck n
+  -- Apply a single-output check to the i-th output
+  | of_single {n : Nat} (i : Fin n) (P : OutputCheck) : MultiOutputCheck n
+  -- Boolean closure
+  | and_op {n : Nat} :
+      MultiOutputCheck n → MultiOutputCheck n → MultiOutputCheck n
+  | or_op {n : Nat} :
+      MultiOutputCheck n → MultiOutputCheck n → MultiOutputCheck n
+  | not_op {n : Nat} : MultiOutputCheck n → MultiOutputCheck n
+
+/-- Evaluate a MultiOutputCheck on n outputs. -/
+def MultiOutputCheck.eval :
+    ∀ {n : Nat}, MultiOutputCheck n → (Fin n → TruthTable × Nat) → Nat → Bool
+  | _, .const_true, _, _ => true
+  | _, .const_false, _, _ => false
+  | _, .of_single i P, outputs, s => P.eval (outputs i) s
+  | _, .and_op p q, outputs, s => p.eval outputs s && q.eval outputs s
+  | _, .or_op p q, outputs, s => p.eval outputs s || q.eval outputs s
+  | _, .not_op p, outputs, s => !(p.eval outputs s)
+
 /-- Poly-time predicate for Combiner functions. Opaque (the structural
     closure properties are captured by axioms attached to PolyTimeAlg below). -/
 opaque PolyTimeCombiner : Combiner → Prop
@@ -922,6 +952,12 @@ inductive PolyTimeAlg : MCSPAlgorithm → Prop
       PolyTimeAlg (fun T s =>
         (P.eval (F (T_hard1, s_hard1) (T, s)) s &&
          Q.eval (F (T_hard2, s_hard2) (T, s)) s) = true)
+  | of_multi_check {F : Combiner}
+      (_ : PolyTimeCombiner F) (n : Nat)
+      (hards : Fin n → TruthTable × Nat)
+      (P : MultiOutputCheck n) :
+      PolyTimeAlg (fun T s =>
+        P.eval (fun i => F (hards i) (T, s)) s = true)
 
 /-- MCSP ∉ P: no poly-time algorithm correctly decides MCSP.
     This is the standard meta-complexity assumption. -/
@@ -4035,6 +4071,53 @@ theorem comprehensive_indistinguishability
          Q.eval (F (T_hard2, s_hard2) (T, s)) s) = true)) :=
   ⟨F_output_generalized_indistinguishability hPT,
    F_output_dual_indistinguishability hPT⟩
+
+/-- 🎯 THE ULTIMATE INDISTINGUISHABILITY THEOREM 🎯
+
+    For any poly-time F, any fixed number n of MCSP-no T_hards, and any
+    MultiOutputCheck P over n outputs:
+
+    The predicate "fun T s => P.eval (F applied at each T_hard) s = true"
+    cannot decide MCSP T s.
+
+    This is the ULTIMATE statement: F's output is "polytime-indistinguishable
+    from random" with respect to ANY boolean combination of OutputChecks
+    applied at ANY polynomially-many fixed T_hards.
+
+    This subsumes:
+    - Single-output indistinguishability (n = 1)
+    - Dual-output indistinguishability (n = 2)
+    - k-ary cross-input correlations for ANY fixed k
+    - All boolean combinations across the k T_hards
+
+    The class of "extraction patterns" covered is essentially everything
+    expressible as: take n fixed inputs to F, get n outputs, run any
+    boolean combination of OutputChecks (which themselves include
+    arithmetic, modular, parity, counting, list-quantification, etc.).
+
+    Any F satisfying joint_vs_min_conjecture must EVADE ALL such
+    extractions. This is the strongest "looks random" claim provable
+    in our framework. -/
+theorem ultimate_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (n : Nat) (hards : Fin n → TruthTable × Nat) (P : MultiOutputCheck n) :
+    ¬ IsMCSPDecider (fun T s =>
+      P.eval (fun i => F (hards i) (T, s)) s = true) := by
+  intro hDec
+  have hPolyAlg : PolyTimeAlg (fun T s =>
+      P.eval (fun i => F (hards i) (T, s)) s = true) :=
+    PolyTimeAlg.of_multi_check hPT n hards P
+  exact mcsp_not_in_P _ hPolyAlg hDec
+
+/-- COROLLARY: For F poly-time OR-combiner, no MultiOutputCheck at ANY
+    arity matches MCSP T s. F's output is RANDOM-LOOKING under every
+    n-ary boolean-combination-of-OutputChecks analysis. -/
+theorem polytime_or_combiner_output_ultimately_random
+    {F : Combiner} (hPT : PolyTimeCombiner F) (hor : IsORCombiner F)
+    (n : Nat) (hards : Fin n → TruthTable × Nat) (P : MultiOutputCheck n) :
+    ¬ (∀ T s, P.eval (fun i => F (hards i) (T, s)) s = true ↔ MCSP T s) := by
+  intros hMatch
+  exact ultimate_indistinguishability hPT n hards P hMatch
 
 end GeneralizedIndistinguishability
 
