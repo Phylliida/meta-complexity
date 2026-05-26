@@ -5566,24 +5566,203 @@ has "nontrivial" poly-time many-one self-reductions.
 
 Two intriguing cases:
 
-1. **Uniform pass-through.** If F is identity-in-second-arg at every
-   MCSP-no first arg, then F at fixed MCSP-yes first arg must produce
-   MCSP-yes outputs regardless of input — i.e., F "switches behavior"
-   based on MCSP-status of its first arg. But F is poly-time and cannot
-   decide MCSP. This intuitively forces a contradiction.
+1. **Uniform pass-through (FIRST-arg variant).** If F is identity-in-
+   second-arg at every MCSP-no FIRST arg, then F at fixed MCSP-yes first
+   arg must produce MCSP-yes outputs regardless of input — i.e., F
+   "switches behavior" based on MCSP-status of its first arg. But F is
+   poly-time and cannot decide MCSP. This forces a contradiction.
 
    Making this rigorous requires a PolyTimeAlg constructor allowing F's
    FIRST slot to receive the algorithm's input (existing `of_compose`
    instead fixes F's first slot and feeds input to the second).
 
+1'. **Uniform pass-through (SECOND-arg variant).** Closed below as
+   **Mechanism 28** — formalized without new infrastructure by using
+   `of_output_check` on F's SECOND slot.
+
 2. **Non-identity uniformly.** If F is NEVER identity at MCSP-no first
    arg, F gives a "genuinely structural" family of self-reductions.
    Whether such families exist for MCSP is open.
 
-The `joint_vs_min_conjecture` rules out both, but does so non-
-constructively. A constructive impossibility for either case would
-sharpen the framework's coverage.
+The `joint_vs_min_conjecture` rules out all variants non-
+constructively. Mechanism 28 below gives a constructive impossibility
+for the SECOND-arg uniform pass-through.
 -/
+
+/-! ### Mechanism 28 — Uniform pass-through at MCSP-no SECOND arg
+
+The dual variant of the pass-through angle: F is "identity in its first
+argument" whenever the second argument is MCSP-no. This direction is
+compatible with existing PolyTimeAlg infrastructure — the algorithm input
+goes to F's second slot, the fixed MCSP-no witness goes to F's first slot,
+exactly matching `of_compose` / `of_output_check`.
+
+The decider: D(T, s) := "F's output at the parityTT-2 witness does NOT
+look like (parityTT 2, 1)."
+
+- If (T, s) is MCSP-no: by uniform pass-through, F (parityTT 2, 1) (T, s) =
+  (parityTT 2, 1), so the equality-check succeeds and D = false.
+- If (T, s) is MCSP-yes: by OR-combiner-ness, F's output is MCSP-yes, but
+  any output structurally matching (parityTT 2, 1) at threshold 1 has
+  CircuitSize ≥ 2 > 1, hence is MCSP-no. So F's output cannot match, and
+  D = true.
+
+Hence D = MCSP, and D is poly-time via `of_output_check` + `of_alg_not`.
+Contradiction with `mcsp_not_in_P`.
+-/
+
+/-- The dual M28 predicate: F is identity-in-first-arg whenever the
+    second argument is MCSP-no. -/
+def IsUniformlyPassThroughAtMcspNoSecond (F : Combiner) : Prop :=
+  ∀ T_hard : TruthTable, ∀ s_hard : Nat, ¬ MCSP T_hard s_hard →
+    ∀ T s, F (T, s) (T_hard, s_hard) = (T, s)
+
+/-- OutputCheck matching `(parityTT 2, 1)` exactly at the relevant
+    positions (arity 2, threshold 1, fn at 0..3 = false, true, true, false). -/
+def ParityTT2EqAt1 : OutputCheck :=
+  (OutputCheck.arity_eq 2).and_op
+    ((OutputCheck.threshold_eq 1).and_op
+      ((OutputCheck.fn_eq 0 false).and_op
+        ((OutputCheck.fn_eq 1 true).and_op
+          ((OutputCheck.fn_eq 2 true).and_op (OutputCheck.fn_eq 3 false)))))
+
+/-- Helper: evaluation of ParityTT2EqAt1 unpacked as a conjunction. -/
+theorem ParityTT2EqAt1_eval (o : TruthTable × Nat) (s : Nat) :
+    ParityTT2EqAt1.eval o s = true ↔
+      o.1.arity = 2 ∧ o.2 = 1 ∧
+      o.1.fn 0 = false ∧ o.1.fn 1 = true ∧
+      o.1.fn 2 = true ∧ o.1.fn 3 = false := by
+  simp only [ParityTT2EqAt1, OutputCheck.eval, Bool.and_eq_true, decide_eq_true_eq]
+
+/-- parityTT 2 has fn 0 = false. -/
+theorem parityTT_2_fn_0 : (parityTT 2).fn 0 = false := by decide
+/-- parityTT 2 has fn 1 = true. -/
+theorem parityTT_2_fn_1 : (parityTT 2).fn 1 = true := by decide
+/-- parityTT 2 has fn 2 = true. -/
+theorem parityTT_2_fn_2 : (parityTT 2).fn 2 = true := by decide
+/-- parityTT 2 has fn 3 = false. -/
+theorem parityTT_2_fn_3 : (parityTT 2).fn 3 = false := by decide
+
+/-- The concrete F-output for (parityTT 2, 1) literally satisfies P_eq. -/
+theorem ParityTT2EqAt1_holds_at_parityTT2 :
+    ParityTT2EqAt1.eval (parityTT 2, 1) 0 = true := by
+  rw [ParityTT2EqAt1_eval]
+  exact ⟨rfl, rfl, parityTT_2_fn_0, parityTT_2_fn_1, parityTT_2_fn_2, parityTT_2_fn_3⟩
+
+/-- Structural lemma: any TruthTable matching parityTT 2's signature at
+    indices 0..3 (with the right arity) has the SAME toBoolFn as parityFn 2.
+
+    Argument: T.toBoolFn x = T.fn (encodeBits 2 x), and encodeBits 2 x is
+    always in {0, 1, 2, 3}, so the matching at those indices determines
+    toBoolFn pointwise. Then `parityFn_eq_of_agree` + `testBit_encodeBits`
+    align parityFn 2 evaluated on (testBit i) with parityFn 2 on x. -/
+theorem matches_parityTT2_toBoolFn_eq_parityFn2
+    (T : TruthTable) (hArity : T.arity = 2)
+    (hFn0 : T.fn 0 = false) (hFn1 : T.fn 1 = true)
+    (hFn2 : T.fn 2 = true) (hFn3 : T.fn 3 = false) :
+    T.toBoolFn = parityFn 2 := by
+  funext x
+  show T.fn (encodeBits T.arity x) = parityFn 2 x
+  rw [hArity]
+  rw [parityFn_eq_of_agree 2 x (fun j => (encodeBits 2 x).testBit j)
+        (fun j hj => (testBit_encodeBits 2 x j hj).symm)]
+  -- Goal: T.fn (encodeBits 2 x) = parityFn 2 (fun j => (encodeBits 2 x).testBit j)
+  have h_idx_lt : encodeBits 2 x < 4 := encodeBits_lt 2 x
+  set i := encodeBits 2 x with hi_def
+  have h_idx_lt' : i < 4 := h_idx_lt
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 by omega) with hi | hi | hi | hi
+  · rw [hi, hFn0]; decide
+  · rw [hi, hFn1]; decide
+  · rw [hi, hFn2]; decide
+  · rw [hi, hFn3]; decide
+
+/-- Structural lemma: matching parityTT 2 at threshold 1 implies ¬ MCSP T 1.
+
+    Once T.toBoolFn = parityFn 2, any circuit computing T.toBoolFn has size
+    ≥ 2 (by `parityFn_circuit_size`), so CircuitSize T ≥ 2 > 1 = threshold. -/
+theorem matches_parityTT2_at_1_mcsp_no
+    (T : TruthTable) (hArity : T.arity = 2)
+    (hFn0 : T.fn 0 = false) (hFn1 : T.fn 1 = true)
+    (hFn2 : T.fn 2 = true) (hFn3 : T.fn 3 = false) :
+    ¬ MCSP T 1 := by
+  have h_tobool := matches_parityTT2_toBoolFn_eq_parityFn2 T hArity hFn0 hFn1 hFn2 hFn3
+  show ¬ CircuitSize_aux T ≤ 1
+  have h_cs : 2 ≤ CircuitSize_aux T := by
+    have hspec := CircuitSize_aux_spec T
+    unfold TruthTable.computableInSize at hspec
+    rw [h_tobool] at hspec
+    obtain ⟨c, hcsize, hccomputes⟩ := hspec
+    exact Nat.le_trans (parityFn_circuit_size 2 c hccomputes) hcsize
+  omega
+
+/-- M28 — THE IMPOSSIBILITY THEOREM:
+    No poly-time OR-combiner is uniformly pass-through at MCSP-no SECOND arg.
+
+    Decider construction:
+    - Define A(T, s) := ParityTT2EqAt1.eval (F (parityTT 2, 1) (T, s)) s = true.
+      This is PolyTimeAlg via `of_output_check` (input in F's second slot,
+      MCSP-no witness in F's first slot — matches the constructor).
+    - Claim: A(T, s) ↔ ¬ MCSP T s, so `fun T s => ¬ A T s` decides MCSP.
+
+    Correctness:
+    - If (T, s) MCSP-no: by uniform pass-through with witness (T, s),
+      F (parityTT 2, 1) (T, s) = (parityTT 2, 1). The OutputCheck
+      evaluates to true on (parityTT 2, 1). So A = true, ¬A = false.
+    - If (T, s) MCSP-yes: by OR-combiner, F's output is MCSP-yes (since
+      MCSP(parityTT 2, 1) ∨ MCSP(T, s) = false ∨ true = true). But ANY
+      truth table structurally matching parityTT 2 at threshold 1 has
+      CircuitSize ≥ 2 > 1, hence is MCSP-NO at threshold 1. So F's
+      output cannot match, and A = false, ¬A = true. -/
+theorem no_polytime_uniform_passthrough_at_mcsp_no_second :
+    ¬ ∃ F : Combiner,
+      PolyTimeCombiner F ∧
+      IsUniformlyPassThroughAtMcspNoSecond F ∧
+      IsORCombiner F := by
+  rintro ⟨F, hPT, hUniPass, hor⟩
+  -- The poly-time predicate A
+  let A : MCSPAlgorithm := fun T s =>
+    ParityTT2EqAt1.eval (F (parityTT 2, 1) (T, s)) s = true
+  -- A is poly-time via of_output_check
+  have hPolyA : PolyTimeAlg A :=
+    PolyTimeAlg.of_output_check hPT (parityTT 2) 1 ParityTT2EqAt1
+  -- ¬ A is poly-time via of_alg_not
+  have hPolyNotA : PolyTimeAlg (fun T s => ¬ A T s) :=
+    PolyTimeAlg.of_alg_not hPolyA
+  -- Claim: ¬ A is an MCSP decider.
+  have hDecider : IsMCSPDecider (fun T s => ¬ A T s) := by
+    intro T s
+    show (¬ A T s) ↔ MCSP T s
+    constructor
+    · -- ¬ A T s → MCSP T s. Contrapositive.
+      intro hNotA
+      by_contra hNo
+      apply hNotA
+      -- Goal: A T s, i.e., ParityTT2EqAt1.eval (F (parityTT 2, 1) (T, s)) s = true
+      -- By uniform pass-through with T_hard = T, s_hard = s (MCSP-no by hNo),
+      -- applied to F(a)(b) = a when b MCSP-no, a = (parityTT 2, 1), b = (T, s):
+      have h_eq : F (parityTT 2, 1) (T, s) = (parityTT 2, 1) :=
+        hUniPass T s hNo (parityTT 2) 1
+      show ParityTT2EqAt1.eval (F (parityTT 2, 1) (T, s)) s = true
+      rw [h_eq, ParityTT2EqAt1_eval]
+      exact ⟨rfl, rfl, parityTT_2_fn_0, parityTT_2_fn_1,
+             parityTT_2_fn_2, parityTT_2_fn_3⟩
+    · -- MCSP T s → ¬ A T s
+      intro hYes hA
+      have hA' : ParityTT2EqAt1.eval (F (parityTT 2, 1) (T, s)) s = true := hA
+      rw [ParityTT2EqAt1_eval] at hA'
+      obtain ⟨hArity, hThresh, hFn0, hFn1, hFn2, hFn3⟩ := hA'
+      -- The F-output's MCSP must be false (by matches_parityTT2_at_1_mcsp_no)
+      have h_out_mcsp_no : ¬ MCSP (F (parityTT 2, 1) (T, s)).1
+                                  (F (parityTT 2, 1) (T, s)).2 := by
+        rw [hThresh]
+        exact matches_parityTT2_at_1_mcsp_no _ hArity hFn0 hFn1 hFn2 hFn3
+      -- But by OR-combiner with MCSP-yes second arg, output IS MCSP-yes
+      have h_out_mcsp_yes : MCSP (F (parityTT 2, 1) (T, s)).1
+                                  (F (parityTT 2, 1) (T, s)).2 :=
+        (hor (parityTT 2) T 1 s).mpr (Or.inr hYes)
+      exact h_out_mcsp_no h_out_mcsp_yes
+  -- Apply mcsp_not_in_P to derive contradiction
+  exact mcsp_not_in_P _ hPolyNotA hDecider
 
 end GeneralizedIndistinguishability
 
