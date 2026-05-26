@@ -109,6 +109,32 @@ def PolyTimeDepth.eval : PolyTimeDepth → Nat → Nat
   | .pow_const p n, s => (p.eval s) ^ n
   | .succ p, s => p.eval s + 1
 
+/-- A richer polynomial class over BOTH the input arity AND the algorithm's
+    threshold s. Captures depth/count functions that depend on the input
+    truth table's arity (not just s). -/
+inductive PolyTimeBound : Type
+  | const (n : Nat) : PolyTimeBound
+  | s_var : PolyTimeBound                                  -- = s
+  | arity_var : PolyTimeBound                              -- = T.arity
+  | add : PolyTimeBound → PolyTimeBound → PolyTimeBound
+  | mul : PolyTimeBound → PolyTimeBound → PolyTimeBound
+  | pow_const : PolyTimeBound → Nat → PolyTimeBound
+  | succ : PolyTimeBound → PolyTimeBound
+  | max_op : PolyTimeBound → PolyTimeBound → PolyTimeBound
+  | min_op : PolyTimeBound → PolyTimeBound → PolyTimeBound
+
+/-- Evaluate a richer polynomial at (T.arity, s). -/
+def PolyTimeBound.eval : PolyTimeBound → Nat → Nat → Nat
+  | .const n, _, _ => n
+  | .s_var, _, s => s
+  | .arity_var, a, _ => a
+  | .add p q, a, s => p.eval a s + q.eval a s
+  | .mul p q, a, s => p.eval a s * q.eval a s
+  | .pow_const p n, a, s => (p.eval a s) ^ n
+  | .succ p, a, s => p.eval a s + 1
+  | .max_op p q, a, s => max (p.eval a s) (q.eval a s)
+  | .min_op p q, a, s => min (p.eval a s) (q.eval a s)
+
 /-- "F is computable in polynomial time." Opaque. -/
 opaque PolyTime : Combiner → Prop
 
@@ -1039,6 +1065,20 @@ inductive PolyTimeAlg : MCSPAlgorithm → Prop
       PolyTimeAlg (fun T s =>
         A (iterF F (T_hard, s_hard) (depth_poly.eval s) (T, s)).1
           (iterF F (T_hard, s_hard) (depth_poly.eval s) (T, s)).2)
+  -- ARITY-DEPENDENT polynomial bounds (PolyTimeBound)
+  | of_bound_iter_check {F : Combiner}
+      (_ : PolyTimeCombiner F) (T_hard : TruthTable) (s_hard : Nat)
+      (depth_bound : PolyTimeBound) (P : OutputCheck) :
+      PolyTimeAlg (fun T s =>
+        P.eval (iterF F (T_hard, s_hard) (depth_bound.eval T.arity s) (T, s)) s = true)
+  | of_bound_n_check {F : Combiner}
+      (_ : PolyTimeCombiner F)
+      (n_bound : PolyTimeBound)
+      (hards_fn : Nat → Nat → TruthTable × Nat)
+      (P_inner : OutputCheck) :
+      PolyTimeAlg (fun T s =>
+        (List.range (n_bound.eval T.arity s)).all
+          (fun i => P_inner.eval (F (hards_fn s i) (T, s)) s) = true)
 
 /-- MCSP ∉ P: no poly-time algorithm correctly decides MCSP.
     This is the standard meta-complexity assumption. -/
@@ -4337,6 +4377,40 @@ theorem polynomial_n_iter_indistinguishability
   intro hDec
   exact mcsp_not_in_P _
     (PolyTimeAlg.of_polynomial_n_iter_check hPT n_poly depth_poly hards_fn P_inner) hDec
+
+/-- 🌌 ARITY-DEPENDENT POLYNOMIAL INDISTINGUISHABILITY 🌌
+
+    For any poly-time F, any PolyTimeBound (polynomial in T.arity AND s),
+    no iteration bounded by such a function reveals MCSP.
+
+    Captures extractions where the iteration depth depends on BOTH the
+    input's arity and the threshold s — strictly more powerful than
+    depending on s alone. -/
+theorem arity_bound_iter_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (T_hard : TruthTable) (s_hard : Nat) (depth_bound : PolyTimeBound)
+    (P : OutputCheck) :
+    ¬ IsMCSPDecider (fun T s =>
+      P.eval (iterF F (T_hard, s_hard) (depth_bound.eval T.arity s) (T, s)) s = true) := by
+  intro hDec
+  exact mcsp_not_in_P _
+    (PolyTimeAlg.of_bound_iter_check hPT T_hard s_hard depth_bound P) hDec
+
+/-- 🌌 ARITY-DEPENDENT POLYNOMIAL-N INDISTINGUISHABILITY 🌌
+
+    Similarly: n-conjunction with n bounded by a polynomial in (arity, s)
+    cannot decide MCSP. -/
+theorem arity_bound_n_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (n_bound : PolyTimeBound)
+    (hards_fn : Nat → Nat → TruthTable × Nat)
+    (P_inner : OutputCheck) :
+    ¬ IsMCSPDecider (fun T s =>
+      (List.range (n_bound.eval T.arity s)).all
+        (fun i => P_inner.eval (F (hards_fn s i) (T, s)) s) = true) := by
+  intro hDec
+  exact mcsp_not_in_P _
+    (PolyTimeAlg.of_bound_n_check hPT n_bound hards_fn P_inner) hDec
 
 /-- 🪞 SELF-COMPOSED INDISTINGUISHABILITY 🪞
 
