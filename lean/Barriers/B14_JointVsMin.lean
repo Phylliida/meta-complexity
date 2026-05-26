@@ -1079,6 +1079,26 @@ inductive PolyTimeAlg : MCSPAlgorithm → Prop
       PolyTimeAlg (fun T s =>
         (List.range (n_bound.eval T.arity s)).all
           (fun i => P_inner.eval (F (hards_fn s i) (T, s)) s) = true)
+  -- MULTI-SLOT polynomial depths: each slot has its OWN polynomial depth
+  | of_multi_polynomial_iter_check {F : Combiner}
+      (_ : PolyTimeCombiner F) (n : Nat)
+      (hards : Fin n → TruthTable × Nat)
+      (depth_polys : Fin n → PolyTimeDepth)
+      (P : MultiOutputCheck n) :
+      PolyTimeAlg (fun T s =>
+        P.eval (fun i => iterF F (hards i) ((depth_polys i).eval s) (T, s)) s = true)
+  -- MULTI-SLOT arity-dependent bounds: each slot has its own PolyTimeBound
+  | of_multi_bound_iter_check {F : Combiner}
+      (_ : PolyTimeCombiner F) (n : Nat)
+      (hards : Fin n → TruthTable × Nat)
+      (depth_bounds : Fin n → PolyTimeBound)
+      (P : MultiOutputCheck n) :
+      PolyTimeAlg (fun T s =>
+        P.eval (fun i =>
+          iterF F (hards i) ((depth_bounds i).eval T.arity s) (T, s)) s = true)
+  -- INPUT-FUNCTION-VALUE primitives (reading T.fn at specific positions)
+  | of_input_fn_check (k : Nat) (b : Bool) :
+      PolyTimeAlg (fun T _ => decide (T.fn k = b))
 
 /-- MCSP ∉ P: no poly-time algorithm correctly decides MCSP.
     This is the standard meta-complexity assumption. -/
@@ -4411,6 +4431,42 @@ theorem arity_bound_n_indistinguishability
   intro hDec
   exact mcsp_not_in_P _
     (PolyTimeAlg.of_bound_n_check hPT n_bound hards_fn P_inner) hDec
+
+/-- 🌠 PER-SLOT POLYNOMIAL-DEPTH INDISTINGUISHABILITY 🌠
+
+    Each of n slots can have its OWN polynomial depth (in s). No such
+    multi-slot extraction can decide MCSP. -/
+theorem multi_polynomial_iter_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (n : Nat) (hards : Fin n → TruthTable × Nat)
+    (depth_polys : Fin n → PolyTimeDepth) (P : MultiOutputCheck n) :
+    ¬ IsMCSPDecider (fun T s =>
+      P.eval (fun i => iterF F (hards i) ((depth_polys i).eval s) (T, s)) s = true) := by
+  intro hDec
+  exact mcsp_not_in_P _
+    (PolyTimeAlg.of_multi_polynomial_iter_check hPT n hards depth_polys P) hDec
+
+/-- 🌠 PER-SLOT ARITY-BOUND INDISTINGUISHABILITY 🌠
+
+    Each of n slots can have its OWN polynomial in (T.arity, s) as depth.
+    Strictly more powerful than s-only polynomials. -/
+theorem multi_bound_iter_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (n : Nat) (hards : Fin n → TruthTable × Nat)
+    (depth_bounds : Fin n → PolyTimeBound) (P : MultiOutputCheck n) :
+    ¬ IsMCSPDecider (fun T s =>
+      P.eval (fun i =>
+        iterF F (hards i) ((depth_bounds i).eval T.arity s) (T, s)) s = true) := by
+  intro hDec
+  exact mcsp_not_in_P _
+    (PolyTimeAlg.of_multi_bound_iter_check hPT n hards depth_bounds P) hDec
+
+/-- INPUT-FN-VALUE: reading T.fn at a specific position is poly-time, but
+    it alone cannot decide MCSP (this is just a sanity check). -/
+theorem input_fn_check_not_mcsp_decider (k : Nat) (b : Bool) :
+    ¬ IsMCSPDecider (fun T _ => decide (T.fn k = b) = true) := by
+  intro hDec
+  exact mcsp_not_in_P _ (PolyTimeAlg.of_input_fn_check k b) hDec
 
 /-- 🪞 SELF-COMPOSED INDISTINGUISHABILITY 🪞
 
