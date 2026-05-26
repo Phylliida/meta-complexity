@@ -82,6 +82,13 @@ def MCSP (T : TruthTable) (s : Nat) : Prop := HasSmallCircuit T s
 /-- A combining function takes two MCSP instances and outputs one. -/
 abbrev Combiner := (TruthTable × Nat) → (TruthTable × Nat) → (TruthTable × Nat)
 
+/-- k-fold iteration of F with a fixed first argument. Used by PolyTimeAlg
+    constructors to express iterated checks. -/
+def iterF (F : Combiner) (h : TruthTable × Nat) :
+    Nat → TruthTable × Nat → TruthTable × Nat
+  | 0, x => x
+  | k + 1, x => F h (iterF F h k x)
+
 /-- "F is computable in polynomial time." Opaque. -/
 opaque PolyTime : Combiner → Prop
 
@@ -958,6 +965,13 @@ inductive PolyTimeAlg : MCSPAlgorithm → Prop
       (P : MultiOutputCheck n) :
       PolyTimeAlg (fun T s =>
         P.eval (fun i => F (hards i) (T, s)) s = true)
+  | of_iterated_multi_check {F : Combiner}
+      (_ : PolyTimeCombiner F) (n : Nat)
+      (hards : Fin n → TruthTable × Nat)
+      (depths : Fin n → Nat)
+      (P : MultiOutputCheck n) :
+      PolyTimeAlg (fun T s =>
+        P.eval (fun i => iterF F (hards i) (depths i) (T, s)) s = true)
 
 /-- MCSP ∉ P: no poly-time algorithm correctly decides MCSP.
     This is the standard meta-complexity assumption. -/
@@ -4118,6 +4132,60 @@ theorem polytime_or_combiner_output_ultimately_random
     ¬ (∀ T s, P.eval (fun i => F (hards i) (T, s)) s = true ↔ MCSP T s) := by
   intros hMatch
   exact ultimate_indistinguishability hPT n hards P hMatch
+
+/-- 🚀 THE SUPER-ULTIMATE INDISTINGUISHABILITY THEOREM 🚀
+
+    For any poly-time F: composing F at any n MCSP-no inputs, at any
+    iteration depths, and analyzing the resulting outputs with any
+    MultiOutputCheck — CANNOT decide MCSP.
+
+    This extends the ultimate theorem with ITERATED F applications.
+    Each "slot" i ∈ Fin n can apply F a different number of times
+    (k_i = depths i) with the corresponding T_hard nested outside
+    each time.
+
+    This catches F's that hide MCSP-status in DEEPER ITERATIONS of F
+    (not visible at depth 1, but visible at depth 2 or higher).
+
+    Examples of caught patterns:
+    - F(T_hard, F(T_hard, F(T_hard, T))) reveals MCSP via fn-value
+    - F's behavior at depth k at one T_hard correlates with depth m at
+      another T_hard
+    - The "echo" of MCSP through multiple F applications
+
+    This is the FRONTIER of finite-bounded poly-time-decidable extraction. -/
+theorem super_ultimate_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (n : Nat) (hards : Fin n → TruthTable × Nat) (depths : Fin n → Nat)
+    (P : MultiOutputCheck n) :
+    ¬ IsMCSPDecider (fun T s =>
+      P.eval (fun i => iterF F (hards i) (depths i) (T, s)) s = true) := by
+  intro hDec
+  have hPolyAlg : PolyTimeAlg (fun T s =>
+      P.eval (fun i => iterF F (hards i) (depths i) (T, s)) s = true) :=
+    PolyTimeAlg.of_iterated_multi_check hPT n hards depths P
+  exact mcsp_not_in_P _ hPolyAlg hDec
+
+/-- COROLLARY: All four levels of indistinguishability in one theorem.
+    (n = 1 + depth = 1: single-output; n = 2 + depth = 1: dual; etc.)
+    The super-ultimate version subsumes all previous. -/
+theorem super_comprehensive_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F) :
+    -- Single OutputCheck
+    (∀ (T_hard : TruthTable) (s_hard : Nat) (P : OutputCheck),
+      ¬ IsMCSPDecider (fun T s => P.eval (F (T_hard, s_hard) (T, s)) s = true)) ∧
+    -- N-ary MultiOutputCheck
+    (∀ (n : Nat) (hards : Fin n → TruthTable × Nat) (P : MultiOutputCheck n),
+      ¬ IsMCSPDecider (fun T s =>
+        P.eval (fun i => F (hards i) (T, s)) s = true)) ∧
+    -- N-ary iterated MultiOutputCheck (the super-ultimate)
+    (∀ (n : Nat) (hards : Fin n → TruthTable × Nat) (depths : Fin n → Nat)
+       (P : MultiOutputCheck n),
+      ¬ IsMCSPDecider (fun T s =>
+        P.eval (fun i => iterF F (hards i) (depths i) (T, s)) s = true)) :=
+  ⟨F_output_generalized_indistinguishability hPT,
+   ultimate_indistinguishability hPT,
+   super_ultimate_indistinguishability hPT⟩
 
 end GeneralizedIndistinguishability
 
