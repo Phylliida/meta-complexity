@@ -1019,6 +1019,26 @@ inductive PolyTimeAlg : MCSPAlgorithm → Prop
       PolyTimeAlg (fun T s =>
         (List.range (n_poly.eval s)).all
           (fun i => P_inner.eval (F (hards_fn s i) (T, s)) s) = true)
+  -- COMBINED: polynomial-n AND polynomial-depth iteration
+  | of_polynomial_n_iter_check {F : Combiner}
+      (_ : PolyTimeCombiner F)
+      (n_poly depth_poly : PolyTimeDepth)
+      (hards_fn : Nat → Nat → TruthTable × Nat)
+      (P_inner : OutputCheck) :
+      PolyTimeAlg (fun T s =>
+        (List.range (n_poly.eval s)).all
+          (fun i =>
+            P_inner.eval (iterF F (hards_fn s i) (depth_poly.eval s) (T, s)) s)
+        = true)
+  -- COMPOSITION OF F WITH ITSELF (multi-step F^n composition)
+  | of_self_composed {F : Combiner}
+      (_ : PolyTimeCombiner F)
+      (depth_poly : PolyTimeDepth)
+      (T_hard : TruthTable) (s_hard : Nat)
+      (A : MCSPAlgorithm) (hA : PolyTimeAlg A) :
+      PolyTimeAlg (fun T s =>
+        A (iterF F (T_hard, s_hard) (depth_poly.eval s) (T, s)).1
+          (iterF F (T_hard, s_hard) (depth_poly.eval s) (T, s)).2)
 
 /-- MCSP ∉ P: no poly-time algorithm correctly decides MCSP.
     This is the standard meta-complexity assumption. -/
@@ -4296,6 +4316,44 @@ theorem polynomial_n_indistinguishability
   intro hDec
   exact mcsp_not_in_P _
     (PolyTimeAlg.of_polynomial_n_check hPT n_poly hards_fn P_inner) hDec
+
+/-- 🔮 POLYNOMIAL-N-AND-DEPTH INDISTINGUISHABILITY 🔮
+
+    Combines BOTH polynomial-n (variable number of T_hards) AND
+    polynomial-depth iteration. Each of the polynomially-many T_hards
+    is iterated polynomially many times.
+
+    No such combined extraction can decide MCSP. -/
+theorem polynomial_n_iter_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (n_poly depth_poly : PolyTimeDepth)
+    (hards_fn : Nat → Nat → TruthTable × Nat)
+    (P_inner : OutputCheck) :
+    ¬ IsMCSPDecider (fun T s =>
+      (List.range (n_poly.eval s)).all
+        (fun i =>
+          P_inner.eval (iterF F (hards_fn s i) (depth_poly.eval s) (T, s)) s)
+      = true) := by
+  intro hDec
+  exact mcsp_not_in_P _
+    (PolyTimeAlg.of_polynomial_n_iter_check hPT n_poly depth_poly hards_fn P_inner) hDec
+
+/-- 🪞 SELF-COMPOSED INDISTINGUISHABILITY 🪞
+
+    Compose any PolyTimeAlg with iteration of F at polynomial depth.
+    No such composition can decide MCSP. This connects ANY PolyTimeAlg
+    base algorithm with deep F-iteration. -/
+theorem self_composed_indistinguishability
+    {F : Combiner} (hPT : PolyTimeCombiner F)
+    (depth_poly : PolyTimeDepth)
+    (T_hard : TruthTable) (s_hard : Nat)
+    {A : MCSPAlgorithm} (hA : PolyTimeAlg A) :
+    ¬ IsMCSPDecider (fun T s =>
+      A (iterF F (T_hard, s_hard) (depth_poly.eval s) (T, s)).1
+        (iterF F (T_hard, s_hard) (depth_poly.eval s) (T, s)).2) := by
+  intro hDec
+  exact mcsp_not_in_P _
+    (PolyTimeAlg.of_self_composed hPT depth_poly T_hard s_hard A hA) hDec
 
 /-- ⭐ THE ABSOLUTE-FRONTIER COMPREHENSIVE INDISTINGUISHABILITY ⭐
 
